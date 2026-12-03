@@ -1,0 +1,85 @@
+// Database: one SQLite file (data/crm.db). No separate database server needed.
+const Database = require("better-sqlite3");
+const path = require("path");
+const fs = require("fs");
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new Database(path.join(DATA_DIR, "crm.db"));
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS companies (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, short TEXT, logo TEXT, color TEXT DEFAULT '#13306b',
+  is_main INTEGER DEFAULT 0, settings TEXT, meta TEXT, created INTEGER
+);
+CREATE TABLE IF NOT EXISTS users (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, role TEXT NOT NULL, emp TEXT, desig TEXT, phone TEXT, phone10 TEXT, email TEXT,
+  joined TEXT, pass TEXT NOT NULL, status TEXT DEFAULT 'off', last_seen INTEGER, active INTEGER DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS leads (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT, phone TEXT, phone10 TEXT, email TEXT, city TEXT, source TEXT, camp TEXT, answers TEXT,
+  status TEXT DEFAULT 'New', assigned TEXT, follow INTEGER, created INTEGER, meta_id TEXT
+);
+CREATE TABLE IF NOT EXISTS notes (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  lead TEXT NOT NULL, by_u TEXT, text TEXT, t INTEGER
+);
+CREATE TABLE IF NOT EXISTS calls (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  lead TEXT, worker TEXT, t INTEGER, dur INTEGER DEFAULT 0, status TEXT, rec INTEGER DEFAULT 0, file TEXT, mime TEXT
+);
+CREATE TABLE IF NOT EXISTS events (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  u TEXT NOT NULL, type TEXT NOT NULL, t INTEGER NOT NULL, end_t INTEGER, key TEXT, reason TEXT, open INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS leaves (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  u TEXT, type TEXT, from_d TEXT, to_d TEXT, reason TEXT, status TEXT DEFAULT 'Pending', by_u TEXT, remark TEXT, t INTEGER
+);
+CREATE TABLE IF NOT EXISTS holidays (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE, d TEXT, name TEXT
+);
+CREATE TABLE IF NOT EXISTS campaigns (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT, form TEXT, form_id TEXT, platform TEXT, status TEXT DEFAULT 'Active', spend INTEGER DEFAULT 0, rule TEXT DEFAULT 'rr', start TEXT
+);
+CREATE TABLE IF NOT EXISTS access (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, from_co TEXT REFERENCES companies(id) ON DELETE CASCADE,
+  uid TEXT, name TEXT, role TEXT, reason TEXT, status TEXT DEFAULT 'Pending', by_u TEXT, by_name TEXT, remark TEXT, t INTEGER, at INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY, uid TEXT NOT NULL, co TEXT, guest TEXT, created INTEGER, last INTEGER
+);
+CREATE INDEX IF NOT EXISTS i_leads_co ON leads(co, assigned);
+CREATE INDEX IF NOT EXISTS i_leads_phone ON leads(co, phone10);
+CREATE INDEX IF NOT EXISTS i_notes_lead ON notes(lead);
+CREATE INDEX IF NOT EXISTS i_calls_co ON calls(co, t);
+CREATE INDEX IF NOT EXISTS i_events_co ON events(co, t);
+CREATE INDEX IF NOT EXISTS i_users_phone ON users(phone10);
+CREATE INDEX IF NOT EXISTS i_users_email ON users(email);
+`);
+
+const DEFAULT_SETTINGS = {
+  late: "09:45", target: 60, casual: 12, sick: 6, idle: 15,
+  breaks: [{ key: "tea1", name: "Tea break 1", min: 20 }, { key: "tea2", name: "Tea break 2", min: 20 }, { key: "lunch", name: "Lunch", min: 60 }],
+};
+
+const ph10 = p => String(p || "").replace(/\D/g, "").slice(-10);
+const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+
+// Insert a row and give it a readable id like L12, C5, LV3
+function insert(table, prefix, row) {
+  const cols = Object.keys(row);
+  const info = db.prepare(`INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(c => "@" + c).join(",")})`).run(row);
+  if (!prefix) return info.lastInsertRowid;
+  const id = prefix + info.lastInsertRowid;
+  db.prepare(`UPDATE ${table} SET id=? WHERE n=?`).run(id, info.lastInsertRowid);
+  return id;
+}
+
+module.exports = { db, DATA_DIR, DEFAULT_SETTINGS, ph10, J, insert };

@@ -1,0 +1,154 @@
+// Aadhav Consultancy CRM – web server + API
+const express = require("express");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
+const multer = require("multer");
+const { db, ph10 } = require("./db");
+const { buildState, context } = require("./state");
+const { run, Fail } = require("./actions");
+const meta = require("./meta");
+
+const PORT = +process.env.PORT || 3000;
+const SESSION_DAYS = 30;
+const UPLOADS = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
+fs.mkdirSync(UPLOADS, { recursive: true });
+
+if (!db.prepare("SELECT 1 FROM companies WHERE is_main=1").get()) {
+  console.error("\nNo company found. Run first:  npm run setup\n"); process.exit(1);
+}
+
+const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(express.json({ limit: "6mb", verify: (req, _res, buf) => { req.rawBody = buf; } }));
+app.use((req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "SAMEORIGIN" });
+  next();
+});
+
+// ---------- sessions ----------
+const cookie = req => Object.fromEntries((req.headers.cookie || "").split(";").map(c => c.trim().split("=")).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join("="))]));
+function getSession(req) {
+  const auth = req.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : cookie(req).sid;
+  if (!token) return null;
+  const s = db.prepare("SELECT * FROM sessions WHERE token=?").get(token);
+  if (!s || Date.now() - s.last > SESSION_DAYS * 86400000) return null;
+  if (Date.now() - s.last > 60000) db.prepare("UPDATE sessions SET last=? WHERE token=?").run(Date.now(), token);
+  return s;
+}
+function auth(req, res, next) {
+  const sess = getSession(req);
+  const ctx = sess && context(sess);
+  if (!ctx) return res.status(401).json({ error: "Please log in" });
+  req.sess = sess; req.ctx = ctx; next();
+}
+const setCookie = (req, res, token, maxAge) => res.append("Set-Cookie",
+  `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${req.secure || process.env.COOKIE_SECURE === "1" ? "; Secure" : ""}`);
+
+// simple brute-force protection
+const tries = new Map();
+function tooMany(key) {
+  const t = tries.get(key) || { n: 0, at: Date.now() };
+  if (Date.now() - t.at > 15 * 60000) { t.n = 0; t.at = Date.now(); }
+  t.n++; tries.set(key, t); return t.n > 10;
+}
+
+// ---------- API ----------
+app.post("/api/login", (req, res) => {
+  const login = String(req.body.login || "").trim().toLowerCase(), pass = String(req.body.password || "");
+  if (tooMany(req.ip + "|" + login)) return res.status(429).json({ error: "Too many tries. Wait 15 minutes." });
+  const p = ph10(login);
+  const u = login.includes("@")
+    ? db.prepare("SELECT * FROM users WHERE lower(email)=? AND active=1").get(login)
+    : p.length === 10 ? db.prepare("SELECT * FROM users WHERE phone10=? AND active=1").get(p) : null;
+  if (!u || !bcrypt.compareSync(pass, u.pass)) return res.status(401).json({ error: "Wrong phone/email or password" });
+  tries.delete(req.ip + "|" + login);
+  const token = crypto.randomBytes(32).toString("hex");
+  db.prepare("INSERT INTO sessions (token,uid,co,created,last) VALUES (?,?,?,?,?)").run(token, u.id, u.co, Date.now(), Date.now());
+  db.prepare("INSERT INTO events (co,u,type,t) VALUES (?,?,?,?)").run(u.co, u.id, "login", Date.now());
+  db.prepare("UPDATE users SET status='online', last_seen=? WHERE id=?").run(Date.now(), u.id);
+  setCookie(req, res, token, SESSION_DAYS * 86400);
+  res.json({ ok: true, token, state: buildState(db.prepare("SELECT * FROM sessions WHERE token=?").get(token)) });
+});
+
+app.post("/api/logout", (req, res) => {
+  const sess = getSession(req);
+  if (sess) {
+    const u = db.prepare("SELECT * FROM users WHERE id=?").get(sess.uid);
+    if (u) {
+      db.prepare("UPDATE events SET open=0, end_t=? WHERE u=? AND type='break' AND open=1").run(Date.now(), u.id);
+      db.prepare("INSERT INTO events (co,u,type,t,reason) VALUES (?,?,?,?,?)").run(u.co, u.id, "logout", Date.now(), String(req.body.reason || "Manual logout").slice(0, 120));
+      db.prepare("UPDATE users SET status='off' WHERE id=?").run(u.id);
+    }
+    db.prepare("DELETE FROM sessions WHERE token=?").run(sess.token);
+  }
+  setCookie(req, res, "", 0);
+  res.json({ ok: true });
+});
+
+app.get("/api/state", auth, (req, res) => {
+  db.prepare("UPDATE users SET last_seen=? WHERE id=?").run(Date.now(), req.ctx.user.id);
+  res.json(buildState(req.sess));
+});
+
+app.post("/api/act", auth, (req, res) => {
+  const { action: type, ...data } = req.body || {};
+  try {
+    const out = db.transaction(() => run(String(type || ""), req.ctx, data, req.sess))() || {};
+    const sess = db.prepare("SELECT * FROM sessions WHERE token=?").get(req.sess.token);
+    res.json({ ok: true, ...out, state: out.quiet ? undefined : buildState(sess) });
+  } catch (e) {
+    if (e instanceof Fail) return res.status(e.code).json({ error: e.message });
+    console.error(e); res.status(500).json({ error: "Something went wrong. Please try again." });
+  }
+});
+
+// ---------- call recordings ----------
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, _f, cb) => { const d = path.join(UPLOADS, req.ctx.co.id); fs.mkdirSync(d, { recursive: true }); cb(null, d); },
+    filename: (req, f, cb) => cb(null, `${req.params.id}-${Date.now()}${(path.extname(f.originalname) || ".m4a").toLowerCase().replace(/[^.a-z0-9]/g, "")}`),
+  }),
+  limits: { fileSize: 60 * 1024 * 1024 },
+  fileFilter: (_r, f, cb) => cb(null, /^audio\/|^video\/mp4|octet-stream/.test(f.mimetype) || /\.(m4a|mp3|amr|aac|wav|ogg|3gp|opus)$/i.test(f.originalname)),
+});
+function callFor(req) {
+  const c = db.prepare("SELECT * FROM calls WHERE id=?").get(String(req.params.id));
+  if (!c) return null;
+  const ctx = req.ctx;
+  if (ctx.guest) { const main = db.prepare("SELECT id FROM companies WHERE is_main=1").get(); return c.co === main.id ? c : null; }
+  if (c.co !== ctx.co.id) return null;
+  if (ctx.role === "Sales Worker" && c.worker !== ctx.user.id) return null;
+  return c;
+}
+app.post("/api/calls/:id/recording", auth, (req, res, next) => {
+  const c = callFor(req);
+  if (!c || req.ctx.guest || c.worker !== req.ctx.user.id) return res.status(404).json({ error: "Call not found" });
+  upload.single("file")(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "File is larger than 60 MB" : "Upload failed" });
+    if (!req.file) return res.status(400).json({ error: "Choose an audio file" });
+    if (c.file) fs.rm(path.join(UPLOADS, c.file), () => {});
+    db.prepare("UPDATE calls SET rec=1, file=?, mime=? WHERE id=?").run(path.join(c.co, req.file.filename), req.file.mimetype, c.id);
+    res.json({ ok: true, msg: "Recording uploaded", state: buildState(req.sess) });
+  });
+});
+app.get("/api/recordings/:id", auth, (req, res) => {
+  const c = callFor(req);
+  if (!c || !c.file) return res.sendStatus(404);
+  const file = path.join(UPLOADS, c.file);
+  if (!file.startsWith(UPLOADS) || !fs.existsSync(file)) return res.sendStatus(404);
+  res.type(c.mime || "audio/mp4").sendFile(file);
+});
+
+// ---------- Meta lead ads ----------
+meta.mount(app);
+setInterval(() => meta.syncAll().catch(e => console.error(e)), 60 * 60 * 1000);
+
+// ---------- web dashboard ----------
+app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h", index: "index.html" }));
+app.get(/^\/(?!api|meta).*/, (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+
+app.listen(PORT, () => console.log(`Aadhav CRM running on http://localhost:${PORT}`));

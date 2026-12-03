@@ -1,0 +1,127 @@
+# Aadhav Consultancy – Sales CRM
+
+Web dashboard and API for the Aadhav Consultancy sales team, with connected companies (e.g. Creacora).
+
+- **Main company (Aadhav):** leads, Meta lead ads, calls and recordings, live team, attendance (check-in/out, late mark, 3 breaks, idle logout), leave with approval and balance, holidays, reports with Excel/PDF export, users, settings, companies, access requests.
+- **Connected companies:** leads-only workspace (dashboard, new leads, leads, follow-ups, lead history, update lead, users, profile). They can request read-only access to the Aadhav main panel; Aadhav admins/managers approve, reject or remove it.
+- **Roles:** Admin, Sales Manager, Sales Worker. Every action is checked on the server.
+
+---
+
+## 1. What you need
+
+- A server or VPS (Ubuntu 22.04/24.04 recommended, 1 GB RAM is enough to start)
+- **Node.js 20 or newer** (`node -v`)
+- A domain name pointing to the server (for HTTPS – needed for Meta webhooks and phone use)
+
+No separate database server is needed. Data is kept in one SQLite file: `data/crm.db`.
+
+## 2. Install
+
+```bash
+unzip aadhav-crm.zip && cd aadhav-crm
+npm install --omit=dev
+npm run setup            # asks for the main admin's name, phone/email and password
+npm start                # runs on http://localhost:3000
+```
+
+Want to try it with sample people and leads first?
+
+```bash
+npm run setup:sample     # adds a sample team, leads and the Creacora company (password: demo1234)
+```
+
+Remove the sample users from the **Users** page (or delete the `data` and `uploads` folders and run `npm run setup` again) before going live.
+
+## 3. Settings (environment variables)
+
+Copy `.env.example` to `.env` and set the values, or set them in your process manager.
+
+| Variable | What it is |
+|---|---|
+| `PORT` | Port to run on (default 3000) |
+| `COOKIE_SECURE` | Set `1` when the site runs on HTTPS |
+| `DATA_DIR` | Where the database is kept (default `./data`) |
+| `UPLOAD_DIR` | Where call recordings are kept (default `./uploads`) |
+| `META_APP_SECRET` | Meta app secret (Meta app → Settings → Basic) |
+| `META_VERIFY_TOKEN` | Any secret word; type the same word in the Meta webhook setup |
+
+To load `.env`: `node --env-file=.env server.js` (Node 20.6+), or use PM2's `ecosystem.config.js`.
+
+## 4. Run it permanently (PM2 + Nginx + HTTPS)
+
+```bash
+sudo npm install -g pm2
+pm2 start ecosystem.config.js
+pm2 save && pm2 startup
+```
+
+Nginx (replace `crm.yourdomain.com`):
+
+```nginx
+server {
+  server_name crm.yourdomain.com;
+  client_max_body_size 64m;
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+```
+
+Then HTTPS: `sudo certbot --nginx -d crm.yourdomain.com`, and set `COOKIE_SECURE=1`.
+
+## 5. Backups (important)
+
+Back up these two folders every day: `data/` (database) and `uploads/` (call recordings).
+
+```bash
+# example daily backup at 2am (crontab -e)
+0 2 * * * cd /path/to/aadhav-crm && sqlite3 data/crm.db ".backup 'backup/crm-$(date +\%F).db'" && tar czf backup/uploads-$(date +\%F).tgz uploads
+```
+
+## 6. Meta lead ads (Facebook / Instagram)
+
+1. Create an app at developers.facebook.com and add **Webhooks**. Subscribe the **Page** object to the **leadgen** field.
+   - Callback URL: `https://crm.yourdomain.com/meta/webhook`
+   - Verify token: the same as `META_VERIFY_TOKEN`
+2. Ask for these permissions in App Review: `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`, `ads_read`. Complete Business Verification.
+3. Get a long-lived **Page access token** and install the app on the client's Facebook Page.
+4. In the CRM: **Meta lead ads → Connect Meta** → enter the Page ID and token.
+5. **Link a lead form** with its form ID and choose who gets its leads.
+
+New leads arrive within seconds. Every hour the server also pulls the last 2 days of leads, in case a webhook was missed. Meta's Lead Ads Testing Tool can send test leads before app approval.
+
+## 7. First steps after install
+
+1. Log in as the main admin.
+2. **Users** → add your sales manager and workers (each gets a phone/email login and a starting password).
+3. **Settings** → late time, call target, breaks, idle logout, leave per year.
+4. **Holidays** → check the list for this year.
+5. **Companies** → add connected companies and their admin login.
+
+## 8. Worker Android app
+
+The app uses the same server. See `API.md` for login, leads, calls and recording upload.
+
+## 9. Files
+
+```
+server.js      web server, login, API, recordings, static files
+actions.js     every change, with permission checks
+state.js       what each person is allowed to see
+db.js          database tables
+meta.js        Meta lead ads webhook + hourly sync
+setup.js       first-time setup (+ sample data)
+public/        the web dashboard
+data/          database (created on setup)  – back up
+uploads/       call recordings              – back up
+```
+
+## Website demo (Vercel)
+
+The `website/` folder holds a browser-only demo of the CRM with sample data (no server, nothing is saved).
+`vercel.json` tells Vercel to serve only that folder. The real product (`server.js`) needs a server with a
+saved disk (VPS, Railway or Render), see the steps above.
