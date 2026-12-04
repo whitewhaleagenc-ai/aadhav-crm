@@ -27,6 +27,13 @@ app.use((req, res, next) => {
   res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "SAMEORIGIN" });
   next();
 });
+// The worker Android app calls the API from its own origin with a Bearer token (no cookies),
+// so the API allows cross-origin requests. Cookies are never sent with these requests.
+app.use("/api", (req, res, next) => {
+  if (req.get("origin")) res.set({ "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Max-Age": "86400" });
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
 
 // ---------- sessions ----------
 const cookie = req => Object.fromEntries((req.headers.cookie || "").split(";").map(c => c.trim().split("=")).filter(p => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join("="))]));

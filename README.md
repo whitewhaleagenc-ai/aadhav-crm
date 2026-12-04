@@ -3,6 +3,7 @@
 Web dashboard and API for the Aadhav Consultancy sales team, with connected companies (e.g. Creacora).
 
 - **Main company (Aadhav):** leads, Meta lead ads, calls and recordings, live team, attendance (check-in/out, late mark, 3 breaks, idle logout), leave with approval and balance, holidays, reports with Excel/PDF export, users, settings, companies, access requests.
+- **Manual lead entry:** admins and managers add walk-ins, phone enquiries and referrals with source, campaign, requirement, status, follow-up, first note and a duplicate check.
 - **Connected companies:** leads-only workspace (dashboard, new leads, leads, follow-ups, lead history, update lead, users, profile). They can request read-only access to the Aadhav main panel; Aadhav admins/managers approve, reject or remove it.
 - **Roles:** Admin, Sales Manager, Sales Worker. Every action is checked on the server.
 
@@ -104,7 +105,7 @@ New leads arrive within seconds. Every hour the server also pulls the last 2 day
 
 ## 8. Worker Android app
 
-The app uses the same server. See `API.md` for login, leads, calls and recording upload.
+The app is in `android-app/` and uses the same server. GitHub builds the APK automatically: **Releases → AadhavCRM.apk**. See `android-app/README.md` for install and first use, and `API.md` for the API.
 
 ## 9. Files
 

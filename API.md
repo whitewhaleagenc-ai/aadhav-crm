@@ -1,5 +1,7 @@
 # API – for the worker Android app
 
+The app itself is in `android-app/` (see its README).
+
 Base URL: `https://crm.yourdomain.com`. All bodies are JSON unless noted.
 
 ## Login
@@ -8,6 +10,8 @@ Base URL: `https://crm.yourdomain.com`. All bodies are JSON unless noted.
 → `{ "ok": true, "token": "…", "state": {…} }`
 
 Send the token on every request: `Authorization: Bearer <token>` (sessions last 30 days).
+
+The API answers cross-origin requests (CORS), so the app can call it from its own screens. Only Sales Worker accounts are accepted by the app.
 
 `POST /api/logout`  `{ "reason": "Manual logout" }`
 

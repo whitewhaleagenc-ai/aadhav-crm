@@ -7,7 +7,7 @@ const { db, J, ph10, insert, DEFAULT_SETTINGS } = require("./db");
 const { company } = require("./state");
 
 const STATUSES = ["New", "Interested", "Call back", "Busy", "Not reachable", "Not interested", "Converted"];
-const SOURCES = ["WhatsApp", "Facebook", "Instagram", "Manual"];
+const SOURCES = ["WhatsApp", "Facebook", "Instagram", "Walk-in", "Phone call", "Referral", "Website", "Manual"];
 const ROLES = ["Admin", "Sales Manager", "Sales Worker"];
 const LEAVE_TYPES = ["Casual leave", "Sick leave", "Half day", "Emergency leave"];
 
@@ -142,10 +142,19 @@ const A = {
     role(ctx, "Admin", "Sales Manager");
     need(str(d.name), "Enter a name");
     need(!d.email || isEmail(str(d.email)), "Check the email address");
+    const st = ["New", "Interested", "Call back"].includes(d.status) ? d.status : "New";
+    const fu = +d.follow || null;
+    need(st !== "Call back" || fu, "Pick the follow-up time");
+    const camp = d.camp ? str(d.camp, 20) : null;
+    if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
     const assigned = d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
-    const r = addLeadRow(ctx.co.id, { ...d, assigned });
+    const r = addLeadRow(ctx.co.id, { name: d.name, phone: d.phone, email: d.email, city: d.city, source: d.source, camp, assigned });
     if (r.skipped) throw new Fail(r.skipped === "Missing 10-digit phone" ? "Enter a 10-digit phone number" : "This number is already in the CRM: " + r.skipped.replace("Duplicate – already ", ""));
-    return { msg: "Lead added and assigned", id: r.id };
+    if (st !== "New") db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(st, fu, r.id);
+    const parts = [str(d.req, 300) && "Requirement: " + str(d.req, 300), str(d.note, 2000)].filter(Boolean);
+    note(ctx, r.id, "Added manually by " + ctx.user.name + (parts.length ? " – " + parts.join(" · ") : ""));
+    const w = assigned && db.prepare("SELECT name FROM users WHERE id=?").get(assigned);
+    return { msg: "Lead added and assigned to " + (w ? w.name : "nobody yet"), id: r.id };
   },
   bulkImport(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
