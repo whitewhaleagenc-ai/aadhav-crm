@@ -43,7 +43,7 @@ Admins and managers use the website; the app only accepts Sales Worker logins.
 | `app/src/main/assets/index.html` | All the app screens (HTML/JS) |
 | `app/src/main/java/.../MainActivity.java` | Android part: dialing, call log, finding and uploading recordings |
 | `app/src/main/AndroidManifest.xml` | App name, icon, permissions |
-| `app/debug.keystore` | Signing key so new versions install over old ones. For the Play Store make your own key. |
+| `app/debug.keystore` | Signing key, made by the first GitHub build and kept so new versions install over old ones. For the Play Store make your own key. |
 | `../.github/workflows/android.yml` | The automatic build |
 
 Change the version in `app/build.gradle` (`versionCode`, `versionName`) for each new release.
