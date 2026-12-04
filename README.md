@@ -46,6 +46,8 @@ Copy `.env.example` to `.env` and set the values, or set them in your process ma
 | `UPLOAD_DIR` | Where call recordings are kept (default `./uploads`) |
 | `META_APP_SECRET` | Meta app secret (Meta app → Settings → Basic) |
 | `META_VERIFY_TOKEN` | Any secret word; type the same word in the Meta webhook setup |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Backblaze B2 for call recordings (see section 5a). Leave empty to keep recordings on this server. |
+| `S3_REGION` | Optional – worked out from the Backblaze endpoint |
 
 To load `.env`: `node --env-file=.env server.js` (Node 20.6+), or use PM2's `ecosystem.config.js`.
 
@@ -76,12 +78,33 @@ Then HTTPS: `sudo certbot --nginx -d crm.yourdomain.com`, and set `COOKIE_SECURE
 
 ## 5. Backups (important)
 
-Back up these two folders every day: `data/` (database) and `uploads/` (call recordings).
+Back up these two folders every day: `data/` (database) and `uploads/` (call recordings – not needed once recordings are on Backblaze B2).
 
 ```bash
 # example daily backup at 2am (crontab -e)
 0 2 * * * cd /path/to/aadhav-crm && sqlite3 data/crm.db ".backup 'backup/crm-$(date +\%F).db'" && tar czf backup/uploads-$(date +\%F).tgz uploads
 ```
+
+## 5a. Call recordings on Backblaze B2 (recommended)
+
+Recordings are then kept safely outside the server, never run out of space, and are **never deleted automatically**.
+Cost: first 10 GB free, then about $6.95 per TB a month (≈ ₹35/month for a year of recordings).
+
+1. Sign up at backblaze.com → **B2 Cloud Storage**.
+2. **Buckets → Create a Bucket**: any name (e.g. `aadhav-recordings`), Files in Bucket: **Private**. Copy the **Endpoint** shown on the bucket (e.g. `s3.us-west-004.backblazeb2.com`).
+3. **Application Keys → Add a New Application Key**: allow access to that bucket only, type **Read and Write**. Copy the **keyID** and **applicationKey** (the key is shown only once).
+4. Put them in `ecosystem.config.js` (the `env` part) – or in `.env` if you start with `node --env-file=.env server.js` – and restart (`pm2 restart ecosystem.config.js --update-env`):
+   ```
+   S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+   S3_BUCKET=aadhav-recordings
+   S3_ACCESS_KEY=<keyID>
+   S3_SECRET_KEY=<applicationKey>
+   ```
+5. Already have recordings on the server? Move them once: `npm run move-recordings` (safe to run again).
+
+Settings in the CRM shows where recordings are stored. Playing works for everyone who may see the call;
+**downloading a recording is for admins only** (⬇ next to each recording in Calls & recordings and in lead history).
+The same settings also work with Cloudflare R2, Wasabi or Amazon S3.
 
 ## 6. Meta lead ads (Facebook / Instagram)
 
@@ -115,14 +138,10 @@ actions.js     every change, with permission checks
 state.js       what each person is allowed to see
 db.js          database tables
 meta.js        Meta lead ads webhook + hourly sync
+storage.js     where recordings are kept (server disk or Backblaze B2)
+move-recordings.js  one-time move of recordings to Backblaze B2
 setup.js       first-time setup (+ sample data)
 public/        the web dashboard
 data/          database (created on setup)  – back up
 uploads/       call recordings              – back up
 ```
-
-## Website demo (Vercel)
-
-The `website/` folder holds a browser-only demo of the CRM with sample data (no server, nothing is saved).
-`vercel.json` tells Vercel to serve only that folder. The real product (`server.js`) needs a server with a
-saved disk (VPS, Railway or Render), see the steps above.

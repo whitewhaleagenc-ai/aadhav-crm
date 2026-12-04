@@ -74,6 +74,7 @@ function dataFor(coId, ctx, opts = {}) {
   return {
     users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta,
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
+    storage: require("./storage").label(),
   };
 }
 

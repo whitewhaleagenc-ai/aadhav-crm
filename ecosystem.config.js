@@ -10,6 +10,11 @@ module.exports = {
       COOKIE_SECURE: "1",
       META_APP_SECRET: "",
       META_VERIFY_TOKEN: "",
+      // Backblaze B2 for call recordings (README 5a) – leave empty to keep them on this server
+      S3_ENDPOINT: "",
+      S3_BUCKET: "",
+      S3_ACCESS_KEY: "",
+      S3_SECRET_KEY: "",
     },
   }],
 };

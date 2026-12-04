@@ -9,11 +9,11 @@ const { db, ph10 } = require("./db");
 const { buildState, context } = require("./state");
 const { run, Fail } = require("./actions");
 const meta = require("./meta");
+const storage = require("./storage");
 
 const PORT = +process.env.PORT || 3000;
 const SESSION_DAYS = 30;
-const UPLOADS = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
-fs.mkdirSync(UPLOADS, { recursive: true });
+const UPLOADS = storage.UPLOADS;
 
 if (!db.prepare("SELECT 1 FROM companies WHERE is_main=1").get()) {
   console.error("\nNo company found. Run first:  npm run setup\n"); process.exit(1);
@@ -137,17 +137,31 @@ app.post("/api/calls/:id/recording", auth, (req, res, next) => {
   upload.single("file")(req, res, err => {
     if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "File is larger than 60 MB" : "Upload failed" });
     if (!req.file) return res.status(400).json({ error: "Choose an audio file" });
-    if (c.file) fs.rm(path.join(UPLOADS, c.file), () => {});
-    db.prepare("UPDATE calls SET rec=1, file=?, mime=? WHERE id=?").run(path.join(c.co, req.file.filename), req.file.mimetype, c.id);
-    res.json({ ok: true, msg: "Recording uploaded", state: buildState(req.sess) });
+    storage.keep(req.file.path, c.co, req.file.mimetype).then(name => {
+      if (c.file) storage.remove(c.file);
+      db.prepare("UPDATE calls SET rec=1, file=?, mime=? WHERE id=?").run(name, req.file.mimetype, c.id);
+      res.json({ ok: true, msg: "Recording uploaded", state: buildState(req.sess) });
+    }).catch(e => {
+      console.error("Recording upload to storage failed", e.message);
+      fs.rm(req.file.path, () => {});
+      res.status(502).json({ error: "Could not save the recording – please try again" });
+    });
   });
 });
+// Play: anyone who may see the call. Download (?download=1): admins only.
 app.get("/api/recordings/:id", auth, (req, res) => {
   const c = callFor(req);
   if (!c || !c.file) return res.sendStatus(404);
-  const file = path.join(UPLOADS, c.file);
-  if (!file.startsWith(UPLOADS) || !fs.existsSync(file)) return res.sendStatus(404);
-  res.type(c.mime || "audio/mp4").sendFile(file);
+  let download = null;
+  if (req.query.download) {
+    if (req.ctx.guest || req.ctx.role !== "Admin") return res.status(403).json({ error: "Only admins can download recordings" });
+    const l = db.prepare("SELECT name FROM leads WHERE id=?").get(c.lead) || {};
+    const d = new Date(c.t), pad = n => String(n).padStart(2, "0");
+    const when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const ext = (String(c.file).match(/\.[a-z0-9]{2,5}$/i) || [".m4a"])[0];
+    download = `${c.id}_${String(l.name || "lead").replace(/[^A-Za-z0-9]+/g, "-")}_${when}${ext}`;
+  }
+  storage.send(res, c.file, c.mime, download).catch(e => { console.error(e); if (!res.headersSent) res.sendStatus(500); });
 });
 
 // ---------- Meta lead ads ----------
