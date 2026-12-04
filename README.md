@@ -51,7 +51,35 @@ Copy `.env.example` to `.env` and set the values, or set them in your process ma
 
 To load `.env`: `node --env-file=.env server.js` (Node 20.6+), or use PM2's `ecosystem.config.js`.
 
-## 4. Run it permanently (PM2 + Nginx + HTTPS)
+## 4a. Quick install on a VPS (recommended – one command)
+
+On a fresh **Ubuntu 22.04 or 24.04** VPS (e.g. Hostinger KVM 1):
+
+1. Point the domain to the VPS: add a DNS **A record**, e.g. `crm` → the VPS IP address.
+2. Open the VPS terminal (Hostinger: hPanel → VPS → **Browser terminal**, or `ssh root@<IP>`) and run:
+   ```bash
+   git clone https://github.com/whitewhaleagenc-ai/aadhav-crm.git /opt/aadhav-crm
+   cd /opt/aadhav-crm
+   sudo bash deploy/install.sh crm.yourdomain.com you@email.com
+   ```
+   GitHub asks for a username and password: use the GitHub username and a **personal access token**
+   (GitHub → Settings → Developer settings → Fine-grained tokens → this repository only, **Contents: Read-only**).
+3. It asks for the main admin's name, login and password, then finishes in about 5 minutes and prints the website address.
+
+What it sets up: India time zone, Node.js 20, the CRM as a background service (starts on boot), Nginx, free HTTPS,
+firewall, and a daily backup at 2:30 am (last 14 days in `backup/`). Run it again any time – it keeps your data.
+
+| Task | Command |
+|---|---|
+| Update to the newest version | `sudo bash /opt/aadhav-crm/deploy/update.sh` |
+| Change settings (Meta, Backblaze) | `sudo nano /opt/aadhav-crm/.env` then `sudo systemctl restart aadhav-crm` |
+| Is it running? | `sudo systemctl status aadhav-crm` |
+| See errors | `sudo journalctl -u aadhav-crm -n 100` |
+| Backup now | `sudo -u crm bash /opt/aadhav-crm/deploy/backup.sh` |
+
+Copy the backups off the server now and then (or use Backblaze B2 for recordings, section 5a).
+
+## 4. Run it permanently by hand (PM2 + Nginx + HTTPS)
 
 ```bash
 sudo npm install -g pm2
@@ -139,6 +167,7 @@ state.js       what each person is allowed to see
 db.js          database tables
 meta.js        Meta lead ads webhook + hourly sync
 storage.js     where recordings are kept (server disk or Backblaze B2)
+deploy/        install.sh (one-command VPS install), update.sh, backup.sh
 move-recordings.js  one-time move of recordings to Backblaze B2
 setup.js       first-time setup (+ sample data)
 public/        the web dashboard
