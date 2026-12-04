@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2350">
+<title>Aadhav CRM</title>
+<style>
+:root{--navy:#0f2350;--navy2:#13306b;--gold:#c9962f;--gold2:#e3b54f;--bg:#f2efe7;--card:#f7f5ef;--ink:#1c2438;--mute:#6b7187;--line:#e3ddcf;--red:#c0392b;--green:#1e8a5a;--amber:#b7791f;
+ --sh:6px 6px 14px #d8d2c3,-6px -6px 14px #ffffff;--shi:inset 3px 3px 7px #dcd6c8,inset -3px -3px 7px #ffffff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:46px;padding:10px 16px;font-weight:600;background:var(--card);box-shadow:var(--sh)}
+button:active{box-shadow:var(--shi)}
+button:disabled{opacity:.45;box-shadow:none}
+.pri{background:var(--navy);color:#fff;box-shadow:4px 4px 10px #c9c2b1}
+.gold{background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1405;box-shadow:4px 4px 10px #cfc4a8}
+.warn{background:#fbe9e6;color:var(--red)}
+.ghost{background:transparent;box-shadow:none;border:1.5px solid var(--line)}
+.wide{width:100%}
+input,select,textarea{width:100%;border:0;border-radius:12px;padding:12px 13px;background:var(--bg);box-shadow:var(--shi);outline:none;min-height:46px}
+input:focus,select:focus,textarea:focus{box-shadow:var(--shi),0 0 0 2px var(--gold2)}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 5px;font-weight:600}
+h1,h2,h3{margin:0;color:var(--navy)}
+h1{font-size:22px}h2{font-size:17px}h3{font-size:15px}
+.mute{color:var(--mute)}.red{color:var(--red)}.green{color:var(--green)}.small{font-size:13px}
+.card{background:var(--card);border-radius:20px;padding:16px;box-shadow:var(--sh);margin:0 0 16px}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;gap:12px}
+.top img{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:cover}
+.top .t{flex:1;min-width:0}.top b{display:block;color:var(--gold2);font-size:16px}.top span{font-size:12.5px;opacity:.8}
+.top button{min-height:38px;padding:6px 12px;background:rgba(255,255,255,.1);color:#fff;box-shadow:none;border-radius:12px}
+main{padding:16px 16px 96px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);box-shadow:0 -4px 16px #d8d2c3;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.tabs button{flex:1;background:none;box-shadow:none;min-height:54px;padding:4px;border-radius:12px;font-size:12px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
+.tabs button.on{color:var(--navy);background:var(--bg);box-shadow:var(--shi)}
+.tabs svg{width:22px;height:22px}
+.dot{position:absolute;top:4px;right:calc(50% - 22px);background:var(--red);color:#fff;font-size:10.5px;border-radius:10px;padding:0 5px;line-height:16px;min-width:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border-radius:16px;padding:12px;box-shadow:var(--sh);text-align:center}
+.stat b{display:block;font-size:20px;color:var(--navy)}.stat span{font-size:11.5px;color:var(--mute)}
+.bar{height:7px;border-radius:7px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--gold)}
+.lead{display:flex;gap:12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line)}
+.lead:last-child{border:0}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--navy2);color:var(--gold2);font-weight:700;flex:none}
+.lead .x{flex:1;min-width:0}.lead .x b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lead .x span{font-size:12.5px;color:var(--mute)}
+.callbtn{width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
+.callbtn svg{width:20px;height:20px}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#e8eefb;color:var(--navy2);white-space:nowrap}
+.c-New{background:#e8eefb;color:#1d4ed8}.c-Interested{background:#e5f5ec;color:var(--green)}.c-Call-back{background:#fff3dc;color:var(--amber)}
+.c-Busy{background:#fdeee2;color:#c05621}.c-Not-reachable{background:#eef0f4;color:#4a5068}.c-Not-interested{background:#fbe9e6;color:var(--red)}.c-Converted{background:#e3f6ee;color:#0f7a4c}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;margin:0 -2px}
+.chips button{min-height:36px;padding:6px 13px;font-size:13px;white-space:nowrap;border-radius:20px;flex:none}
+.chips button.on{background:var(--navy);color:#fff}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(15,35,80,.45);display:flex;align-items:flex-end}
+.sheet>div{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
+.handle{width:44px;height:5px;border-radius:4px;background:var(--line);margin:-6px auto 12px}
+.detail{position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto}
+.big{font-size:26px;font-weight:800;color:var(--navy);letter-spacing:.5px}
+.note{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.note:last-child{border:0}
+.note small{display:block;color:var(--mute);font-size:12px;margin-bottom:2px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:14px;z-index:40;font-size:14px;max-width:90vw;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+.login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px}
+.login img{width:96px;height:96px;border-radius:50%;margin:0 auto 10px;display:block;box-shadow:var(--sh)}
+.brk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.brk button{padding:8px 4px;font-size:13px;display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.brk small{font-weight:500;color:var(--mute);font-size:11.5px}
+.timer{font-size:34px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums;text-align:center;margin:6px 0 12px}
+.rec{display:flex;gap:10px;align-items:center;padding:12px;border-radius:14px;background:var(--card);box-shadow:var(--shi);font-size:13.5px}
+.empty{text-align:center;color:var(--mute);padding:26px 10px}
+.secttl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:4px 2px 8px}
+.err{color:var(--red);font-size:13.5px;min-height:20px;margin:8px 0 0}
+.qa{font-size:13.5px;margin:6px 0}.qa b{display:block;color:var(--mute);font-weight:600;font-size:12.5px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+/* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
+const NATIVE = !!window.Android;
+const STATUSES = ["Interested","Call back","Busy","Not reachable","Not interested","Converted"];
+const LEAVE_TYPES = ["Casual leave","Sick leave","Half day","Emergency leave"];
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+let cfg = store.get("cfg", { server: "", token: "", demo: false });
+let ST = null;              // full /api/state answer
+let S = null;               // ST.S
+let tab = "today", openLead = null, sheet = null, filter = "All", q = "", loginMsg = "";
+let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recPick = null, busy = false;
+
+/* ---------- helpers ---------- */
+const me = () => S && S.users.find(u => u.id === S.me) || {};
+const U = id => (S && S.users.find(u => u.id === id)) || { name: "—" };
+const L = id => S && S.leads.find(l => l.id === id);
+const LIM = () => !!(ST && ST.brands && ST.brands[ST.co] && !ST.brands[ST.co].main);
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const isToday = t => t >= today0() && t < today0() + 864e5;
+const hm = t => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const dmy = t => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const when = t => isToday(t) ? "Today " + hm(t) : (isToday(t - 864e5) ? "Tomorrow " + hm(t) : dmy(t) + ", " + hm(t));
+const dur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const ini = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+const chip = s => `<span class="chip c-${esc(String(s).replace(/\s+/g, "-"))}">${esc(s)}</span>`;
+const ymd = d => new Date(d - new Date(d).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const localDT = t => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+const digits = p => String(p || "").replace(/[^\d+]/g, "");
+let toastT;
+function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
+const ICON = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>',
+  leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4a4 4 0 010 8M22 21c0-3-2-5-4-5.6"/></svg>',
+  follow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  call: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.6 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.6 3.6a1 1 0 01-.25 1z"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+
+/* ---------- server ---------- */
+function base() { let s = String(cfg.server || "").trim().replace(/\/+$/, ""); if (s && !/^https?:\/\//i.test(s)) s = "https://" + s; return s; }
+async function req(path, body) {
+  if (cfg.demo) return DEMO.req(path, body);
+  const o = { method: body ? "POST" : "GET", headers: { "Authorization": "Bearer " + cfg.token } };
+  if (body) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+  let r;
+  try { r = await fetch(base() + path, o); } catch (e) { throw new Error("No connection – check your internet"); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { signOut("Please log in again."); throw new Error("Please log in again"); }
+  if (!r.ok) throw new Error(j.error || "Something went wrong");
+  return j;
+}
+function applyState(st) { if (!st) return; ST = st; S = st.S; }
+async function load(quiet) {
+  try { applyState(await req("/api/state")); if (!quiet || !typing()) render(); }
+  catch (e) { if (!quiet) toast(e.message); }
+}
+async function act(type, data = {}, o = {}) {
+  if (busy && !o.force) return null;
+  busy = true;
+  try { const j = await req("/api/act", { ...data, action: type }); applyState(j.state); if (j.msg && !o.silent) toast(j.msg); if (!o.noRender) render(); return j; }
+  catch (e) { if (o.err) o.err(e.message); else toast(e.message); return null; }
+  finally { busy = false; }
+}
+const typing = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
+
+/* ---------- login ---------- */
+async function doLogin() {
+  const server = $("lsv").value.trim(), login = $("lid").value.trim(), password = $("lpw").value;
+  const err = m => { $("lerr").textContent = m; };
+  if (!server) return err("Enter the CRM website address");
+  if (!login || !password) return err("Enter your phone number and password");
+  cfg = { server, token: "", demo: false }; const b = base();
+  $("lgo").disabled = true; err("");
+  try {
+    const r = await fetch(b + "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login, password }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) throw new Error(j.error || "Login failed");
+    const st = j.state, u = st && st.S.users.find(x => x.id === st.S.me);
+    if (!u || u.role !== "Sales Worker") {
+      await fetch(b + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + j.token, "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+      throw new Error("This app is for sales workers. Admins and managers please use the website.");
+    }
+    cfg = { server: b, token: j.token, demo: false }; store.set("cfg", cfg); applyState(st); loginMsg = ""; tab = "today";
+    if (NATIVE) try { Android.askPermissions(); } catch (e) {}
+    render(); toast("Welcome, " + u.name.split(" ")[0]);
+  } catch (e) { err(e.message === "Failed to fetch" ? "Can't reach the server – check the address and your internet" : e.message); }
+  finally { const g = $("lgo"); if (g) g.disabled = false; }
+}
+function startDemo() { cfg = { server: "", token: "demo", demo: true }; store.set("cfg", cfg); DEMO.reset(); applyState(DEMO.state()); tab = "today"; render(); toast("Demo mode – sample data, nothing is sent"); }
+async function signOut(msg, reason) {
+  if (cfg.token && !cfg.demo && reason !== undefined) try { await fetch(base() + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }); } catch (e) {}
+  cfg = { server: cfg.server, token: "", demo: false }; store.set("cfg", cfg); ST = S = null; openLead = sheet = null; loginMsg = msg || ""; render();
+}
+function loginView() {
+  return `<div class="login"><img src="logo.jpg" alt=""><h1 style="text-align:center">Aadhav Consultancy</h1><p class="mute" style="text-align:center;margin:4px 0 18px">Sales CRM – worker app</p>
+  <div class="card">${loginMsg ? `<p class="red small" style="margin:0 0 6px">${esc(loginMsg)}</p>` : ""}
+  <label for="lsv">CRM website address</label><input id="lsv" inputmode="url" autocapitalize="off" placeholder="crm.yourcompany.com" value="${esc(cfg.server)}">
+  <label for="lid">Phone number or email</label><input id="lid" inputmode="email" autocapitalize="off" autocomplete="username">
+  <label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
+  <p class="err" id="lerr"></p><button class="pri wide" id="lgo" data-a="login">Log in</button></div>
+  <button class="ghost wide" data-a="demo">Try demo with sample data</button>
+  <p class="mute small" style="text-align:center;margin-top:16px">Forgot your password? Ask your admin to reset it.</p></div>`;
+}
+
+/* ---------- derived data ---------- */
+const myLog = () => S.log.filter(e => e.u === S.me);
+const checkin = () => myLog().find(e => e.type === "checkin" && isToday(e.t));
+const checkout = () => myLog().find(e => e.type === "checkout" && isToday(e.t));
+const onBreak = () => myLog().find(e => e.type === "break" && e.open);
+const usedBreak = k => myLog().some(e => e.type === "break" && e.key === k && isToday(e.t));
+const myLeads = () => S.leads.filter(l => l.assigned === S.me);
+const callsToday = () => S.calls.filter(c => c.worker === S.me && isToday(c.t));
+const followUps = () => myLeads().filter(l => l.follow && !["Converted", "Not interested"].includes(l.status)).sort((a, b) => a.follow - b.follow);
+function lateMark(t) { const [h, m] = String(S.settings.late || "09:45").split(":").map(Number); const d = new Date(t); return d.getHours() * 60 + d.getMinutes() > h * 60 + m; }
+function workDays(from, to) { const hol = new Set((S.holidays || []).map(h => h.d)); let n = 0; const d = new Date(from + "T12:00"), e = new Date(to + "T12:00"); while (d <= e) { if (d.getDay() !== 0 && !hol.has(ymd(d))) n++; d.setDate(d.getDate() + 1); } return n; }
+function balance() { const y = String(new Date().getFullYear()), used = { casual: 0, sick: 0 };
+  for (const x of S.leaves.filter(l => l.u === S.me && l.status === "Approved" && String(l.from).startsWith(y))) used[x.type === "Sick leave" ? "sick" : "casual"] += x.type === "Half day" ? .5 : workDays(x.from, x.to);
+  return { casual: S.settings.casual - used.casual, sick: S.settings.sick - used.sick }; }
+
+/* ---------- views ---------- */
+function topBar(title, sub, back) {
+  return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
+}
+function leadRow(l, extra) {
+  return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span>${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span></div>${chip(l.status)}<button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
+}
+function todayView() {
+  const u = me(), ci = checkin(), co = checkout(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
+  const talk = calls.reduce((a, c) => a + (c.dur || 0), 0), nw = myLeads().filter(l => l.status === "New").length, fu = followUps();
+  let att = "";
+  if (!LIM()) {
+    if (!ci) att = `<div class="card"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Check in to start your day. Late after ${esc(S.settings.late)}.</div></div></div><button class="pri wide" style="margin-top:14px" data-a="checkin">Check in now</button></div>`;
+    else if (co) att = `<div class="card"><h2>Day finished</h2><div class="mute small">Checked in ${hm(ci.t)} · checked out ${hm(co.t)}</div></div>`;
+    else att = `<div class="card"><div class="between"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">Checked in at ${hm(ci.t)}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="ghost" style="flex:none" data-a="checkout">Check out</button></div>
+      ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
+  }
+  const next = fu.slice(0, 4);
+  return topBar("Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
+   <div class="stats"><div class="stat"><b>${calls.length}</b><span>Calls of ${tgt}</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time</span></div><div class="stat"><b>${nw}</b><span>New leads</span></div></div>
+   <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
+   ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
+   ${nw ? `<div class="card"><div class="between"><h2>New leads to call</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="newleads">All</button></div>${myLeads().filter(l => l.status === "New").slice(0, 4).map(l => leadRow(l)).join("")}</div>` : ""}</main>`;
+}
+function breakBox(br) {
+  const b = S.settings.breaks.find(x => x.key === br.key) || { name: "Break", min: 20 }, left = br.t + b.min * 60000 - Date.now();
+  return `<div style="margin-top:12px;text-align:center"><div class="mute small">${esc(b.name)} · ${b.min} min</div><div class="timer" id="btimer">${left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000)}</div>${left < 0 ? '<p class="red small" style="margin:-6px 0 10px">Break time is over</p>' : ""}<button class="pri wide" data-a="breakend">End break</button></div>`;
+}
+function leadsView() {
+  const F = ["All", "New", "Call back", "Interested", "Busy", "Not reachable", "Converted", "Not interested"];
+  let ls = myLeads(); if (filter !== "All") ls = ls.filter(l => l.status === filter);
+  const t = q.toLowerCase().trim(); if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city).toLowerCase().includes(t));
+  ls.sort((a, b) => b.created - a.created);
+  return topBar("My leads", myLeads().length + " assigned to you") + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
+   <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>
+   <div class="card" id="leadlist">${ls.length ? ls.map(l => leadRow(l)).join("") : '<div class="empty">No leads here.</div>'}</div></main>`;
+}
+function followView() {
+  const fu = followUps(), t0 = today0(), grp = [["Overdue", fu.filter(l => l.follow < Date.now())], ["Today", fu.filter(l => l.follow >= Date.now() && l.follow < t0 + 864e5)], ["Upcoming", fu.filter(l => l.follow >= t0 + 864e5)]];
+  return topBar("Follow-ups", fu.length + " planned") + `<main>${fu.length ? grp.filter(g => g[1].length).map(([n, ls]) => `<div class="secttl ${n === "Overdue" ? "red" : ""}">${n} · ${ls.length}</div><div class="card">${ls.map(l => leadRow(l, `<b class="${n === "Overdue" ? "red" : ""}">${when(l.follow)}</b>`)).join("")}</div>`).join("") : '<div class="card empty">No follow-ups. Leads marked Call back, Busy or Interested with a date show here.</div>'}</main>`;
+}
+function meView() {
+  const u = me(), bal = balance(), lv = S.leaves.filter(l => l.u === S.me).slice(0, 8);
+  return topBar("Me", u.desig || "Sales Worker") + `<main>
+   <div class="card"><div class="row" style="gap:14px"><div class="av" style="width:56px;height:56px;font-size:20px;flex:none">${esc(ini(u.name))}</div><div><h2>${esc(u.name)}</h2><div class="mute small">${esc(u.emp || "")} · ${esc(u.desig || "")}</div><div class="mute small">${esc(u.phone || "")} ${u.email ? "· " + esc(u.email) : ""}</div></div></div></div>
+   ${LIM() ? "" : `<div class="card"><div class="between"><h2>Leave</h2><span class="mute small">${bal.casual} casual · ${bal.sick} sick left</span></div>
+    <label for="lvt">Type</label><select id="lvt">${LEAVE_TYPES.map(t => `<option>${t}</option>`).join("")}</select>
+    <div class="row"><div><label for="lvf">From</label><input id="lvf" type="date" value="${ymd(Date.now() + 864e5)}"></div><div><label for="lvto">To</label><input id="lvto" type="date" value="${ymd(Date.now() + 864e5)}"></div></div>
+    <label for="lvr">Reason</label><input id="lvr" placeholder="Short reason"><p class="err" id="lverr"></p><button class="pri wide" data-a="leave">Apply for leave</button>
+    ${lv.length ? `<div class="secttl" style="margin-top:16px">My requests</div>${lv.map(l => `<div class="note"><div class="between"><b>${esc(l.type)}</b>${chip(l.status === "Approved" ? "Converted" : l.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(l.status) + "<")}</div><small>${esc(l.from)}${l.to !== l.from ? " → " + esc(l.to) : ""} · ${esc(l.reason || "")}${l.remark ? " · " + esc(l.remark) : ""}</small></div>`).join("")}` : ""}</div>`}
+   <div class="card"><h2>Change password</h2><label for="pold">Current password</label><input id="pold" type="password"><label for="pnew">New password</label><input id="pnew" type="password"><p class="err" id="pperr"></p><button class="ghost wide" data-a="pass">Change password</button></div>
+   <div class="card"><div class="mute small">Connected to <b>${esc(cfg.demo ? "Demo (sample data)" : base().replace(/^https?:\/\//, ""))}</b>${NATIVE ? " · app " + esc(Android.version()) : ""}</div><button class="warn wide" style="margin-top:12px" data-a="logout">Log out</button></div></main>`;
+}
+function detailView() {
+  const l = L(openLead); if (!l) { openLead = null; return ""; }
+  const calls = S.calls.filter(c => c.lead === l.id).sort((a, b) => b.t - a.t), notes = (l.notes || []).slice().reverse();
+  const wa = digits(l.phone).replace(/^\+/, ""), waNum = wa.length === 10 ? "91" + wa : wa;
+  return `<div class="detail">${topBar(l.name, l.id + " · " + l.city, true)}<main>
+   <div class="card" style="text-align:center"><div class="av" style="width:64px;height:64px;font-size:22px;margin:0 auto 8px">${esc(ini(l.name))}</div><h1>${esc(l.name)}</h1><div class="big" style="margin:4px 0">${esc(l.phone)}</div><div>${chip(l.status)} <span class="chip" style="background:var(--bg)">${esc(l.source)}</span></div>
+    ${l.follow ? `<p class="small ${l.follow < Date.now() ? "red" : "mute"}" style="margin:8px 0 0">Follow-up: <b>${when(l.follow)}</b></p>` : ""}
+    <div class="row" style="margin-top:16px"><button class="gold" data-a="call" data-id="${esc(l.id)}" style="flex:2;display:flex;gap:8px;align-items:center;justify-content:center"><span style="width:20px;height:20px;display:inline-block">${ICON.call}</span> Call</button><button data-a="wa" data-id="${esc(waNum)}" style="display:flex;gap:6px;align-items:center;justify-content:center;color:#128c4a"><span style="width:20px;height:20px;display:inline-block">${ICON.wa}</span> WhatsApp</button></div>
+    ${l.email ? `<p class="small" style="margin:12px 0 0"><a href="mailto:${esc(l.email)}" style="color:var(--navy2)">${esc(l.email)}</a></p>` : ""}</div>
+   ${l.answers && l.answers.length ? `<div class="card"><h2>Form answers</h2>${l.answers.map(a => `<div class="qa"><b>${esc(a.q)}</b>${esc(a.a)}</div>`).join("")}</div>` : ""}
+   <div class="card"><div class="between"><h2>Notes &amp; history</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="update" data-id="${esc(l.id)}">Update</button></div>
+    <div class="row" style="margin-top:10px"><input id="nt" placeholder="Add a note"><button class="pri" style="flex:none" data-a="note" data-id="${esc(l.id)}">Add</button></div>
+    ${notes.length ? notes.map(n => `<div class="note"><small>${esc(U(n.by).name)} · ${dmy(n.t)}, ${hm(n.t)}</small>${esc(n.text)}</div>`).join("") : '<div class="empty">No notes yet.</div>'}</div>
+   ${calls.length ? `<div class="card"><h2>Calls</h2>${calls.map(c => `<div class="note between"><span><b>${dmy(c.t)}, ${hm(c.t)}</b><br><small>${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small ${c.rec ? "green" : c.dur > 0 ? "red" : "mute"}">${c.rec ? "Recording ✓" : c.dur > 0 ? "No recording" : "No answer"}</span></div>`).join("")}</div>` : ""}</main></div>`;
+}
+function resultSheet() {
+  const s = sheet, l = L(s.lead); if (!l) return "";
+  const call = s.type === "call", fu = Date.now() + 864e5; const d = new Date(fu); d.setHours(11, 0, 0, 0);
+  return `<div class="sheet" data-a="${call ? "" : "closesheet"}"><div><div class="handle"></div>
+   <h2>${call ? "How did the call go?" : "Update lead"}</h2><p class="mute small" style="margin:2px 0 4px">${esc(l.name)} · ${esc(l.phone)}</p>
+   <label for="rs">Result</label><select id="rs">${(call ? STATUSES : ["New", ...STATUSES]).map(x => `<option ${x === (s.status || (call ? "Interested" : l.status)) ? "selected" : ""}>${x}</option>`).join("")}</select>
+   <div id="rfw"><label for="rf">Next follow-up</label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
+   ${call ? `<label for="rd">Talk time (minutes : seconds)</label><div class="row"><input id="rdm" type="number" min="0" inputmode="numeric" value="${Math.floor((s.dur || 0) / 60)}" aria-label="Minutes"><input id="rds" type="number" min="0" max="59" inputmode="numeric" value="${(s.dur || 0) % 60}" aria-label="Seconds"></div><p class="mute small" style="margin:4px 0 0" id="rdsrc">${s.durSrc || "Enter the call length"}</p>` : ""}
+   <label for="rn">Note</label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
+   ${call && !LIM() ? `<label>Call recording</label><div class="rec" id="recbox">${recBox()}</div>` : ""}
+   <p class="err" id="rerr"></p><div class="row"><button class="pri" data-a="${call ? "savecall" : "saveupdate"}" style="flex:2">Save</button><button class="ghost" data-a="closesheet">${call ? "Skip" : "Cancel"}</button></div></div></div>`;
+}
+function recBox() {
+  const r = recPick;
+  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}</div>
+   ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">Choose<input id="rfile" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
+}
+function tabsBar() {
+  const fuDue = followUps().filter(l => l.follow < Date.now() + 36e5).length, nw = myLeads().filter(l => l.status === "New").length;
+  const T = [["today", "Today", ICON.home, 0], ["leads", "Leads", ICON.leads, nw], ["follow", "Follow-ups", ICON.follow, fuDue], ["me", "Me", ICON.me, 0]];
+  return `<nav class="tabs">${T.map(([k, n, i, c]) => `<button class="${tab === k ? "on" : ""}" data-a="tab" data-id="${k}">${i}${n}${c ? `<span class="dot">${c > 99 ? "99+" : c}</span>` : ""}</button>`).join("")}</nav>`;
+}
+function render() {
+  const app = $("app");
+  if (!S) { app.innerHTML = loginView(); return; }
+  const y = window.scrollY;
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? resultSheet() : "");
+  if (sheet) syncFollow();
+  if (!openLead && !sheet) window.scrollTo(0, y);
+}
+function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = ["Call back", "Busy", "Interested"].includes(s.value) ? "" : "none"; }
+
+/* ---------- calls ---------- */
+async function startCall(id) {
+  const l = L(id); if (!l) return;
+  if (!LIM()) { if (!checkin()) return toast("Check in first"); if (checkout()) return toast("You have checked out for today"); if (onBreak()) return toast("End your break first"); }
+  if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
+  pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null;
+  sheet = { type: "call", lead: l.id, dur: 0, durSrc: "Enter the call length" }; render();
+  if (NATIVE) Android.dial(digits(l.phone)); else location.href = "tel:" + digits(l.phone);
+}
+function afterCall(n = 0) {   // the app came back to the front after a call
+  if (!pend || !sheet || sheet.type !== "call") return;
+  if (n === 0 && sheet.durSrc && sheet.durSrc.startsWith("From")) return;
+  let d = -1, src = "";
+  if (NATIVE) { try { d = +Android.callDuration(digits(pend.phone), pend.t0); } catch (e) {} if (d >= 0) src = "From the phone's call log"; }
+  if (d < 0) {
+    if (n > 0) { if (!recPick) findRec(true); if (n < 2) setTimeout(() => afterCall(n + 1), 2500); return; }   // retry: keep the estimate shown
+    d = Math.round((Date.now() - pend.t0) / 1000); src = "Estimated – time away from the app. Correct it if needed.";
+  }
+  sheet.dur = d; sheet.durSrc = src;
+  if ($("rdm")) { $("rdm").value = Math.floor(d / 60); $("rds").value = d % 60; $("rdsrc").textContent = src; }
+  if (NATIVE && !recPick) findRec(true);
+  // the phone writes the call log and the recording a few seconds after the call ends – look again
+  if (NATIVE && n < 2) setTimeout(() => { if (!src.startsWith("From")) afterCall(n + 1); else if (!recPick) findRec(true); }, 2500);
+}
+function findRec(quiet) {
+  if (!NATIVE || !pend) return;
+  let r = ""; try { r = Android.findRecording(pend.t0, digits(pend.phone)); } catch (e) {}
+  if (r) { recPick = Object.assign(JSON.parse(r), { auto: true }); } else if (!quiet) toast("No new recording found. Turn on call recording, or choose the file.");
+  const b = $("recbox"); if (b) b.innerHTML = recBox();
+}
+async function saveCall() {
+  const err = m => { $("rerr").textContent = m; };
+  const status = $("rs").value, note = $("rn").value.trim(), follow = ["Call back", "Busy", "Interested"].includes(status) && $("rf").value ? new Date($("rf").value).getTime() : null;
+  const durS = (+$("rdm").value || 0) * 60 + (+$("rds").value || 0);
+  if (!note) return err("Add a short note first");
+  if (["Call back", "Busy"].includes(status) && !follow) return err("Pick the next call date and time");
+  const s = sheet, rec = recPick, lead = s.lead;
+  if (LIM()) { const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); render(); } return; }
+  const j = await act("callSave", { lead, dur: durS, t0: pend ? pend.t0 : Date.now(), status, note, follow }, { err, noRender: true });
+  if (!j) return;
+  sheet = null; pend = null; store.set("pend", null); recPick = null; render();
+  if (rec) uploadRec(j.callId, rec);
+  else if (durS > 0) toast("Call saved – no recording attached");
+}
+function uploadRec(callId, rec) {
+  if (cfg.demo) { DEMO.markRec(callId); applyState(DEMO.state()); render(); return toast("Recording uploaded (demo)"); }
+  toast("Uploading recording…");
+  const url = base() + "/api/calls/" + encodeURIComponent(callId) + "/recording";
+  if (rec.uri && NATIVE) { Android.upload(url, cfg.token, rec.uri, rec.name || "recording.m4a"); return; }
+  const fd = new FormData(); fd.append("file", rec.file, rec.name);
+  fetch(url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd }).then(r => r.json().then(j => [r.ok, j])).then(([ok, j]) => window.onUpload(ok, ok ? (j.msg || "Recording uploaded") : (j.error || "Upload failed"))).catch(() => window.onUpload(false, "Upload failed – check your internet"));
+}
+window.onUpload = (ok, msg) => { toast(msg || (ok ? "Recording uploaded" : "Upload failed")); if (ok) load(true); };
+
+/* ---------- events ---------- */
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-a]"); if (!el) return;
+  const a = el.dataset.a, id = el.dataset.id; if (!a) return;
+  if (el.classList.contains("sheet") && e.target !== el) return;
+  e.stopPropagation();
+  switch (a) {
+    case "login": return doLogin();
+    case "demo": return startDemo();
+    case "tab": tab = id; openLead = null; window.scrollTo(0, 0); return render();
+    case "newleads": tab = "leads"; filter = "New"; window.scrollTo(0, 0); return render();
+    case "filter": filter = id; return render();
+    case "refresh": await load(); return toast("Updated");
+    case "open": openLead = id; window.scrollTo(0, 0); return render();
+    case "back": return goBack();
+    case "call": return startCall(id);
+    case "wa": if (NATIVE) Android.openUrl("https://wa.me/" + id); else window.open("https://wa.me/" + id); return;
+    case "checkin": return act("checkin");
+    case "checkout": if (confirmTwice(el, "Tap again to check out")) return act("checkout"); return;
+    case "break": return act("breakStart", { key: id });
+    case "breakend": return act("breakEnd");
+    case "update": sheet = { type: "update", lead: id }; return render();
+    case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
+    case "savecall": return saveCall();
+    case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = ["Call back", "Busy", "Interested"].includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
+      const j = await act("leadUpdate", { lead: sheet.lead, status: st, note, follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
+    case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
+    case "findrec": return findRec(false);
+    case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
+    case "pass": return act("passwordChange", { old: $("pold").value, password: $("pnew").value }, { err: m => { $("pperr").textContent = m; } });
+    case "logout": if (confirmTwice(el, "Tap again to log out")) return signOut("", "Manual logout"); return;
+  }
+});
+function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const t = el.textContent; el.textContent = msg; setTimeout(() => { el.textContent = t; delete el.dataset.sure; }, 3000); return false; }
+document.addEventListener("change", e => {
+  if (e.target.id === "rs") syncFollow();
+  if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
+});
+document.addEventListener("input", e => { if (e.target.id === "q") { q = e.target.value; const c = $("leadlist"), tmp = document.createElement("div"); tmp.innerHTML = leadsView(); c.innerHTML = tmp.querySelector("#leadlist").innerHTML; } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && !S && (e.target.id === "lpw" || e.target.id === "lid")) doLogin(); });
+function goBack() { if (sheet) { sheet = null; render(); return true; } if (openLead) { openLead = null; render(); return true; } if (S && tab !== "today") { tab = "today"; render(); return true; } return false; }
+window.onBack = () => goBack();
+["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
+window.onAppResume = () => { visible = true; lastTouch = Date.now(); if (S) { load(true); afterCall(); } };
+window.onAppPause = () => { visible = false; };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") window.onAppResume(); else window.onAppPause(); });
+
+/* refresh every 45 s (also keeps you "online"), break timer, idle logout */
+setInterval(() => { if (S && visible && !cfg.demo) load(true); }, 45000);
+setInterval(() => {
+  const t = $("btimer"), br = S && onBreak();
+  if (t && br) { const b = S.settings.breaks.find(x => x.key === br.key) || { min: 20 }, left = br.t + b.min * 60000 - Date.now(); t.textContent = left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000); }
+  if (S && !LIM() && visible && !sheet && !pend && checkin() && !checkout() && !onBreak()) {
+    const idle = (+S.settings.idle || 15) * 60000;
+    if (Date.now() - lastTouch > idle) { const start = lastTouch; lastTouch = Date.now();
+      act("idle", { start }, { silent: true, noRender: true, force: true }).then(() => signOut(`You were logged out after ${S ? S.settings.idle : 15} minutes without activity. Log in again to continue.`, "Idle " + Math.round(idle / 60000) + " min")); }
+  }
+}, 1000);
+
+/* ---------- demo mode (sample data, nothing leaves the phone) ---------- */
+const DEMO = (() => {
+  let D = null; const H = 36e5, now = () => Date.now();
+  const names = [["Bharath K", "Chennai"], ["Sowmya R", "Coimbatore"], ["Suresh Babu", "Madurai"], ["Anitha J", "Trichy"], ["Vignesh P", "Salem"], ["Lakshmi N", "Chennai"], ["Farhan A", "Vellore"], ["Deepa S", "Erode"]];
+  const st = ["New", "New", "Call back", "Interested", "Busy", "New", "Converted", "Not reachable"], src = ["Facebook", "Instagram", "WhatsApp", "Walk-in", "Referral", "Facebook", "Website", "Phone call"];
+  function reset() {
+    const t = now();
+    D = { me: "u3", users: [{ id: "u3", name: "Ravi Kumar", role: "Sales Worker", emp: "AA-003", desig: "Sales Executive", phone: "+91 98400 11223", email: "ravi@aadhav.in" }, { id: "u2", name: "Karthik R", role: "Sales Manager" }],
+      leads: names.map(([n, c], i) => ({ id: "L" + (101 + i), name: n, city: c, phone: "+91 9" + String(840012345 + i * 7351).slice(0, 9), email: i % 3 ? "" : n.split(" ")[0].toLowerCase() + "@gmail.com", source: src[i], status: st[i], assigned: "u3",
+        follow: st[i] === "Call back" ? t + 2 * H : st[i] === "Busy" ? t - H : st[i] === "Interested" ? t + 26 * H : null, created: t - i * 5 * H,
+        answers: src[i] === "Facebook" ? [{ q: "Which service?", a: "Home loan" }, { q: "Best time to call", a: "Evening" }] : undefined,
+        notes: st[i] === "New" ? [] : [{ t: t - 20 * H, by: "u3", text: "Spoke briefly, asked to call again." }] })),
+      calls: [{ id: "C1", lead: "L103", worker: "u3", t: t - 20 * H, dur: 134, status: "Call back", rec: true }], log: [], leaves: [{ id: "LV1", u: "u3", type: "Casual leave", from: ymd(t - 9 * 864e5), to: ymd(t - 9 * 864e5), reason: "Family function", status: "Approved" }],
+      holidays: [], settings: { late: "09:45", target: 60, idle: 15, casual: 12, sick: 6, breaks: [{ key: "tea1", name: "Tea break 1", min: 20 }, { key: "tea2", name: "Tea break 2", min: 20 }, { key: "lunch", name: "Lunch", min: 60 }] } };
+  }
+  const state = () => ({ S: JSON.parse(JSON.stringify(D)), co: "aadhav", main: "aadhav", brands: { aadhav: { main: true, name: "Aadhav Consultancy" } } });
+  const fail = m => { throw new Error(m); };
+  const A = {
+    checkin() { D.log.push({ u: "u3", type: "checkin", t: now() }); return "Checked in"; },
+    checkout() { D.log.push({ u: "u3", type: "checkout", t: now() }); return "Checked out"; },
+    breakStart(d) { D.log.push({ u: "u3", type: "break", key: d.key, t: now(), open: true }); return "Enjoy your break"; },
+    breakEnd() { D.log.forEach(e => { if (e.open) { e.open = false; e.end = now(); } }); return "Welcome back"; },
+    callStart() { return ""; }, idle() { return ""; }, heartbeat() { return ""; },
+    callSave(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Add a short note first"); const id = "C" + (D.calls.length + 2); D.calls.push({ id, lead: l.id, worker: "u3", t: d.t0, dur: d.dur, status: d.status, rec: false }); l.status = d.status; l.follow = ["Call back", "Busy"].includes(d.status) ? d.follow : null; l.notes.push({ t: now(), by: "u3", text: d.note }); return { msg: "Call saved", callId: id }; },
+    leadUpdate(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Add a short note"); if (["Call back", "Busy"].includes(d.status) && !d.follow) fail("Pick the next follow-up time"); l.status = d.status; l.follow = ["Call back", "Busy", "Interested"].includes(d.status) ? d.follow : null; l.notes.push({ t: now(), by: "u3", text: d.note }); return "Lead updated"; },
+    addNote(d) { D.leads.find(x => x.id === d.lead).notes.push({ t: now(), by: "u3", text: d.text }); return "Note saved"; },
+    leaveApply(d) { if (!d.from || !d.reason) fail("Pick the dates and write a reason"); D.leaves.unshift({ id: "LV" + (D.leaves.length + 2), u: "u3", type: d.type, from: d.from, to: d.to, reason: d.reason, status: "Pending" }); return "Leave request sent to your manager"; },
+    passwordChange() { return "Password changed (demo)"; }
+  };
+  async function req(path, body) {
+    await new Promise(r => setTimeout(r, 120));
+    if (!body) return state();
+    const f = A[body.action]; if (!f) fail("Not available in the demo");
+    const r = f(body); const o = typeof r === "string" ? { msg: r } : r; return { ok: true, ...o, state: state() };
+  }
+  return { reset, state, req, markRec(id) { const c = D.calls.find(x => x.id === id); if (c) c.rec = true; } };
+})();
+
+/* ---------- start ---------- */
+(async () => {
+  if (cfg.demo) { DEMO.reset(); applyState(DEMO.state()); render(); return; }
+  if (cfg.token) { $("app").innerHTML = '<div class="login"><p class="mute" style="text-align:center">Loading…</p></div>'; await load(); if (!S) render(); if (pend && S) { sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } }
+  else render();
+})();
+</script>
+</body>
+</html>
