@@ -12,7 +12,7 @@ Web dashboard and API for the Aadhav Consultancy sales team, with connected comp
 ## 1. What you need
 
 - A server or VPS (Ubuntu 22.04/24.04 recommended, 1 GB RAM is enough to start)
-- **Node.js 20 or newer** (`node -v`)
+- **Node.js 22 or newer** (`node -v`)
 - A domain name pointing to the server (for HTTPS – needed for Meta webhooks and phone use)
 
 No separate database server is needed. Data is kept in one SQLite file: `data/crm.db`.
@@ -66,7 +66,7 @@ On a fresh **Ubuntu 22.04 or 24.04** VPS (e.g. Hostinger KVM 1):
    (GitHub → Settings → Developer settings → Fine-grained tokens → this repository only, **Contents: Read-only**).
 3. It asks for the main admin's name, login and password, then finishes in about 5 minutes and prints the website address.
 
-What it sets up: India time zone, Node.js 20, the CRM as a background service (starts on boot), Nginx, free HTTPS,
+What it sets up: India time zone, Node.js 22, the CRM as a background service (starts on boot), Nginx, free HTTPS,
 firewall, and a daily backup at 2:30 am (last 14 days in `backup/`). Run it again any time – it keeps your data.
 
 | Task | Command |
