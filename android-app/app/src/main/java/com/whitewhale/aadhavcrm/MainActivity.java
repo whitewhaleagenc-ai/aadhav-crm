@@ -276,7 +276,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface
         public String version() {
-            return "1.2";
+            return "1.3";
         }
 
         @JavascriptInterface
