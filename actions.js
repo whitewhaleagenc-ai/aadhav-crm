@@ -122,6 +122,22 @@ function leaveBalance(coId, uid) {
   return { casual: s.casual - used.casual, sick: s.sick - used.sick };
 }
 
+// ---------- delete + recycle bin ----------
+// Deleted things go to the recycle bin first; the admin can restore them or delete them for good.
+const rowsOf = (sql, ...a) => db.prepare(sql).all(...a);
+function toBin(ctx, kind, label, data) {
+  insert("trash", "T", { co: ctx.co.id, kind, label: str(label, 200), data: JSON.stringify(data), by_u: ctx.user.id, by_name: ctx.user.name, t: now() });
+}
+function putRows(table, rows) {
+  for (const r of rows || []) {
+    const cols = Object.keys(r);
+    db.prepare(`INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(c => "@" + c).join(",")})`).run(r);
+  }
+}
+const TABLES = new Set(["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access"]);
+const KIND_NAME = { lead: "Lead", note: "Note", followup: "Follow-up", call: "Call", leave: "Leave request", holiday: "Holiday",
+  campaign: "Lead form", pwreq: "Password request", access: "Access request", user: "User" };
+
 const A = {
   // ---------- presence ----------
   heartbeat(ctx) { db.prepare("UPDATE users SET last_seen=?, status=CASE WHEN status='off' THEN 'online' ELSE status END WHERE id=?").run(now(), ctx.user.id); return { quiet: true }; },
@@ -225,6 +241,115 @@ const A = {
     return { msg: "Call saved", callId: id };
   },
 
+
+  // ---------- delete (admin + manager) ----------
+  del(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const adm = ctx.role === "Admin", co = ctx.co.id, id = str(d.id, 40), k = d.kind;
+    if (ctx.limited) need(["lead", "note", "followup"].includes(k), "Not available in this workspace", 403);
+    if (k === "lead") {
+      const l = leadFor(ctx, id);
+      const calls = rowsOf("SELECT * FROM calls WHERE co=? AND lead=?", co, l.id), notes = rowsOf("SELECT * FROM notes WHERE co=? AND lead=?", co, l.id);
+      toBin(ctx, "lead", `${l.name} · ${l.phone || ""}`, { rows: { leads: [l], notes, calls } });
+      db.prepare("DELETE FROM notes WHERE co=? AND lead=?").run(co, l.id);
+      db.prepare("DELETE FROM calls WHERE co=? AND lead=?").run(co, l.id);
+      db.prepare("DELETE FROM leads WHERE id=?").run(l.id);
+      return { msg: "Lead deleted – admin can restore it from the Recycle bin" };
+    }
+    if (k === "note") {
+      const n = db.prepare("SELECT * FROM notes WHERE co=? AND n=?").get(co, Math.round(+d.id) || 0); need(n, "Note not found");
+      const l = leadFor(ctx, n.lead);
+      toBin(ctx, "note", `${l.name}: ${n.text}`, { rows: { notes: [n] } });
+      db.prepare("DELETE FROM notes WHERE n=?").run(n.n); return { msg: "Note deleted" };
+    }
+    if (k === "followup") {
+      const l = leadFor(ctx, id); need(l.follow, "This lead has no follow-up");
+      toBin(ctx, "followup", `${l.name} · follow-up`, { set: { table: "leads", id: l.id, values: { follow: l.follow } } });
+      db.prepare("UPDATE leads SET follow=NULL WHERE id=?").run(l.id); return { msg: "Follow-up removed" };
+    }
+    if (k === "call") {
+      const c = db.prepare("SELECT * FROM calls WHERE co=? AND id=?").get(co, id); need(c, "Call not found");
+      const l = db.prepare("SELECT name FROM leads WHERE id=?").get(c.lead);
+      toBin(ctx, "call", `Call with ${l ? l.name : "deleted lead"}`, { rows: { calls: [c] } });
+      db.prepare("DELETE FROM calls WHERE id=?").run(c.id); return { msg: "Call deleted" };
+    }
+    if (k === "leave") {
+      const x = db.prepare("SELECT l.*, u.name, u.role FROM leaves l JOIN users u ON u.id=l.u WHERE l.co=? AND l.id=?").get(co, id); need(x, "Leave request not found");
+      need(adm || (x.role === "Sales Worker"), "Only admin can delete this", 403);
+      const { name, role: _r, ...row } = x;
+      toBin(ctx, "leave", `${name} · ${x.type} ${x.from_d}${x.to_d !== x.from_d ? " to " + x.to_d : ""}`, { rows: { leaves: [row] } });
+      db.prepare("DELETE FROM leaves WHERE id=?").run(x.id); return { msg: "Leave request deleted" };
+    }
+    if (k === "pwreq") {
+      const x = db.prepare("SELECT p.*, u.name, u.role FROM pwreq p JOIN users u ON u.id=p.u WHERE p.co=? AND p.id=?").get(co, id); need(x, "Request not found");
+      need(adm || x.role === "Sales Worker", "Only admin can delete this", 403);
+      const { name, role: _r, ...row } = x;
+      toBin(ctx, "pwreq", `${name} · password change`, { rows: { pwreq: [row] } });
+      db.prepare("DELETE FROM pwreq WHERE id=?").run(x.id); return { msg: "Request deleted" };
+    }
+    if (k === "access") {
+      mainOnly(ctx);
+      const x = db.prepare("SELECT * FROM access WHERE id=?").get(id); need(x, "Request not found");
+      toBin(ctx, "access", `${x.name} · access request`, { rows: { access: [x] } });
+      db.prepare("UPDATE sessions SET guest=NULL WHERE guest=?").run(x.id);
+      db.prepare("DELETE FROM access WHERE id=?").run(x.id); return { msg: "Access request deleted" };
+    }
+    // Admin only below
+    need(adm, "Only admin can delete this", 403);
+    if (k === "campaign") {
+      const x = db.prepare("SELECT * FROM campaigns WHERE co=? AND id=?").get(co, id); need(x, "Lead form not found");
+      toBin(ctx, "campaign", x.name, { rows: { campaigns: [x] } });
+      db.prepare("DELETE FROM campaigns WHERE id=?").run(x.id); return { msg: "Lead form deleted – its leads stay in the CRM" };
+    }
+    if (k === "holiday") {
+      const x = db.prepare("SELECT * FROM holidays WHERE co=? AND d=?").get(co, str(d.id, 10)); need(x, "Holiday not found");
+      toBin(ctx, "holiday", `${x.name} · ${x.d}`, { rows: { holidays: [x] } });
+      db.prepare("DELETE FROM holidays WHERE n=?").run(x.n); return { msg: "Holiday deleted" };
+    }
+    if (k === "user") return A.userDeactivate(ctx, { id });
+    throw new Fail("Pick what to delete");
+  },
+  restore(ctx, d) {
+    role(ctx, "Admin");
+    const x = db.prepare("SELECT * FROM trash WHERE co=? AND id=?").get(ctx.co.id, str(d.id, 40)); need(x, "Not in the recycle bin");
+    const data = J(x.data, {});
+    if (x.kind === "lead") {
+      const l = data.rows.leads[0];
+      need(!l.phone10 || !db.prepare("SELECT 1 FROM leads WHERE co=? AND phone10=?").get(ctx.co.id, l.phone10), "A lead with this phone number was added again – can't restore");
+    }
+    if (x.kind === "holiday") need(!db.prepare("SELECT 1 FROM holidays WHERE co=? AND d=?").get(ctx.co.id, data.rows.holidays[0].d), "That date is already a holiday");
+    if (x.kind === "user") {
+      const u = db.prepare("SELECT * FROM users WHERE co=? AND id=?").get(ctx.co.id, data.set.id); need(u, "User not found");
+      need(!loginTaken(u.phone10, u.email, u.id), "Someone else now uses this phone or email");
+    }
+    if (data.rows) {
+      if (data.rows.notes) data.rows.notes = data.rows.notes.filter(n => n.lead && (x.kind === "lead" || db.prepare("SELECT 1 FROM leads WHERE id=?").get(n.lead)));
+      if (data.rows.calls && x.kind === "call") need(db.prepare("SELECT 1 FROM leads WHERE id=?").get(data.rows.calls[0].lead), "Restore the lead first");
+      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access"]) if (data.rows[t]) putRows(t, data.rows[t]);
+    }
+    if (data.set) {
+      need(["leads", "users"].includes(data.set.table), "Can't restore this");
+      const cols = Object.keys(data.set.values).filter(c => ["follow", "active"].includes(c));
+      if (x.kind === "followup") need(db.prepare("SELECT 1 FROM leads WHERE id=?").get(data.set.id), "The lead was deleted");
+      for (const c of cols) db.prepare(`UPDATE ${data.set.table} SET ${c}=? WHERE id=? AND co=?`).run(data.set.values[c], data.set.id, ctx.co.id);
+    }
+    db.prepare("DELETE FROM trash WHERE id=?").run(x.id);
+    return { msg: (KIND_NAME[x.kind] || "Item") + " restored" };
+  },
+  purge(ctx, d) {
+    role(ctx, "Admin");
+    const ids = d.all ? rowsOf("SELECT id FROM trash WHERE co=?", ctx.co.id).map(r => r.id) : [str(d.id, 40)];
+    let n = 0;
+    for (const id of ids) {
+      const x = db.prepare("SELECT * FROM trash WHERE co=? AND id=?").get(ctx.co.id, id); if (!x) continue;
+      const data = J(x.data, {});
+      for (const c of (data.rows && data.rows.calls) || []) if (c.file) setImmediate(() => require("./storage").remove(c.file));
+      db.prepare("DELETE FROM trash WHERE id=?").run(x.id); n++;
+    }
+    need(n, "Not in the recycle bin");
+    return { msg: n === 1 ? "Deleted for good" : `${n} items deleted for good` };
+  },
+
   // ---------- leave ----------
   leaveApply(ctx, d) {
     mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
@@ -264,7 +389,7 @@ const A = {
     need(!db.prepare("SELECT 1 FROM holidays WHERE co=? AND d=?").get(ctx.co.id, d.d), "That date is already a holiday");
     db.prepare("INSERT INTO holidays (co,d,name) VALUES (?,?,?)").run(ctx.co.id, d.d, str(d.n, 60)); return { msg: "Holiday added" };
   },
-  holidayDel(ctx, d) { mainOnly(ctx); role(ctx, "Admin"); db.prepare("DELETE FROM holidays WHERE co=? AND d=?").run(ctx.co.id, str(d.d, 10)); return { msg: "Holiday removed" }; },
+  holidayDel(ctx, d) { mainOnly(ctx); return A.del(ctx, { kind: "holiday", id: d.d }); },
   settingsSave(ctx, d) {
     mainOnly(ctx); role(ctx, "Admin");
     const s = settingsOf(ctx.co.id);
@@ -291,6 +416,7 @@ const A = {
     need(u.id !== ctx.user.id, "You can't remove yourself");
     if (u.role === "Admin") need(db.prepare("SELECT COUNT(*) n FROM users WHERE co=? AND role='Admin' AND active=1").get(ctx.co.id).n > 1, "Keep at least one admin");
     db.prepare("UPDATE users SET active=0, status='off' WHERE id=?").run(u.id);
+    toBin(ctx, "user", `${u.name} · ${u.role}`, { set: { table: "users", id: u.id, values: { active: 1 } } });
     db.prepare("DELETE FROM sessions WHERE uid=?").run(u.id);
     const nl = db.prepare("SELECT COUNT(*) n FROM leads WHERE co=? AND assigned=?").get(ctx.co.id, u.id).n;
     return { msg: `${u.name} removed${nl ? ` – reassign their ${nl} lead(s)` : ""}` };
@@ -442,7 +568,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

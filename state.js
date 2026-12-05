@@ -43,9 +43,9 @@ function leadRows(coId, workerId) {
     ? db.prepare("SELECT * FROM leads WHERE co=? AND assigned=? ORDER BY created DESC").all(coId, workerId)
     : db.prepare("SELECT * FROM leads WHERE co=? ORDER BY created DESC").all(coId);
   if (!leads.length) return [];
-  const notes = db.prepare(`SELECT lead,by_u,text,t FROM notes WHERE co=? ORDER BY t`).all(coId);
+  const notes = db.prepare(`SELECT n,lead,by_u,text,t FROM notes WHERE co=? ORDER BY t`).all(coId);
   const byLead = {};
-  for (const n of notes) (byLead[n.lead] = byLead[n.lead] || []).push({ t: n.t, by: n.by_u, text: n.text });
+  for (const n of notes) (byLead[n.lead] = byLead[n.lead] || []).push({ n: n.n, t: n.t, by: n.by_u, text: n.text });
   return leads.map(l => ({
     id: l.id, name: l.name, phone: l.phone || "", email: l.email || "", city: l.city || "—", source: l.source || "Manual",
     camp: l.camp || undefined, answers: J(l.answers, undefined), status: l.status, assigned: l.assigned, follow: l.follow || null,
@@ -81,6 +81,8 @@ function dataFor(coId, ctx, opts = {}) {
   const meta = { connected: !!m.connected, page: m.page || "", ig: m.ig || "", ad: m.ad || "", pageId: m.pageId || "", since: m.since || "", last: m.last || null, hasToken: !!m.token };
   return {
     users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
+    trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
+      .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
     storage: require("./storage").label(),
   };
@@ -96,7 +98,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.pwreqs = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.trash = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },
