@@ -14,7 +14,8 @@ function letterLogo(name, color) {
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 function brandOf(c, stats) {
-  const b = { name: c.name, short: c.short || c.name, logo: c.logo || letterLogo(c.name, c.color || "#13306b"), color: c.color || "#13306b", main: !!c.is_main };
+  const b = { name: c.name, short: c.short || c.name, logo: c.logo || letterLogo(c.name, c.color || "#13306b"), color: c.color || "#13306b", main: !!c.is_main,
+    copyLeads: !c.is_main && J(c.meta, {}).copyLeads !== false };
   if (stats) Object.assign(b, stats);
   return b;
 }

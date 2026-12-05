@@ -104,7 +104,19 @@ function addLeadRow(coId, l) {
     source: SOURCES.includes(l.source) ? l.source : "Manual", camp: l.camp || null, answers: l.answers ? JSON.stringify(l.answers) : null,
     status: "New", assigned: l.assigned || null, follow: null, created: l.created || now(), meta_id: l.meta_id || null,
   });
+  if (!l.noCopy) copyToConnected(coId, id, l);
   return { id };
+}
+// Every new lead of the main company is also copied to connected companies (e.g. Creacora) that have
+// "Copy new leads" switched on. Each company then works its own copy; the copy goes to the next worker in turn.
+function copyToConnected(coId, srcId, l) {
+  const src = company(coId); if (!src || !src.is_main) return;
+  for (const c of db.prepare("SELECT * FROM companies WHERE is_main=0").all()) {
+    if (J(c.meta, {}).copyLeads === false) continue;
+    const r = addLeadRow(c.id, { name: l.name, phone: l.phone, email: l.email, city: l.city, source: l.source, created: l.created,
+      answers: l.answers, assigned: pickWorker(c.id, "rr"), noCopy: true });
+    if (r.id) db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(c.id, r.id, null, `Copied from ${src.name} (lead ${srcId})`, now());
+  }
 }
 
 function workDays(coId, from, to) {
@@ -504,10 +516,13 @@ const A = {
     return { msg: `${u.name} removed${nl ? ` – reassign their ${nl} lead(s)` : ""}` };
   },
   profileSave(ctx, d) {
-    const p = mobile(d.phone), e = str(d.email, 120).toLowerCase();
-    need(p, PHONE_MSG); need(isEmail(e), "Check the email address");
+    const p = str(d.phone) ? mobile(d.phone) : "", e = str(d.email, 120).toLowerCase();
+    need(!str(d.phone) || p, PHONE_MSG); need(!e || isEmail(e), "Check the email address");
+    need(p || e, "Keep a mobile number or an email – you log in with it");
     const taken = loginTaken(p, e, ctx.user.id); need(!taken, taken);
-    db.prepare("UPDATE users SET phone=?, phone10=?, email=? WHERE id=?").run(p, ph10(p), e, ctx.user.id); return { msg: "Profile updated" };
+    // admins may also rename themselves; other people's names are set by the admin
+    const name = ctx.role === "Admin" && str(d.name, 80) ? str(d.name, 80) : ctx.user.name;
+    db.prepare("UPDATE users SET name=?, phone=?, phone10=?, email=? WHERE id=?").run(name, p, ph10(p), e, ctx.user.id); return { msg: "Profile updated" };
   },
   // Admins change their own password straight away. Everyone else sends a request:
   // a manager's request is approved by an admin; a worker's by an admin or a manager.
@@ -604,6 +619,13 @@ const A = {
       createUser(id, { name: d.adminName, role: "Admin", phone: d.adminPhone, email: d.adminEmail, password: d.adminPassword, desig: "Company admin" });
     })();
     return { msg: `${name} created – give the admin their login` };
+  },
+  coCopyToggle(ctx, d) {
+    need(ctx.rootAdmin, "Only the main admin can change this", 403);
+    const c = company(str(d.co, 40)); need(c && !c.is_main, "Company not found");
+    const m = J(c.meta, {}); m.copyLeads = !!d.on;
+    db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), c.id);
+    return { msg: d.on ? `New leads will be copied to ${c.name}` : `${c.name} will no longer get copies of new leads` };
   },
   delCompany(ctx, d) {
     need(ctx.rootAdmin, "Only the main admin can remove companies", 403);
