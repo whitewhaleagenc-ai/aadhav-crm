@@ -207,7 +207,7 @@ function render(){
  const me=U(S.me),nav=(LIM()?NAV_LIM:NAV)[me.role].filter(n=>n[0]!=="companies"||BR().main);const isHist=view.startsWith("history-")&&S.leads.some(l=>l.id===view.slice(8)&&(me.role!=="Sales Worker"||l.assigned===me.id));if(!isHist&&!nav.some(n=>n[0]===view))view=nav[0][0];
  const overdue=S.leads.filter(l=>l.follow&&l.follow<Date.now()&&(me.role!=="Sales Worker"||l.assigned===me.id)).length;
  root.innerHTML=`<div class="app"><nav><div class="brand"><img src="${BR().logo}" alt=""><div><b>${esc(BR().name)}</b><small>${esc(me.role)} panel</small></div></div>${me.role==="Admin"&&(BR().main||rootAdmin)?`<label for="cosw" style="margin:-8px 6px 4px">Switch company</label><select id="cosw" style="margin:0 0 10px;width:auto">${Object.entries(BRANDS).map(([k,B])=>`<option value="${k}" ${k===CO?"selected":""}>${esc(B.name)}</option>`).join("")}</select>`:""}
- ${nav.map(([k,t])=>`<a href="#${k}" class="${k===view||(isHist&&k===(me.role==="Sales Worker"?"my-leads":"leads"))?"on":""}">${t}${k==="new-leads"&&newCount(me)?`<span class="pill" style="background:var(--blue);color:#fff;box-shadow:none;padding:1px 8px">${newCount(me)}</span>`:""}${k==="leave"&&me.role!=="Sales Worker"&&S.leaves.some(x=>x.status==="Pending")?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${S.leaves.filter(x=>x.status==="Pending").length}</span>`:""}${k==="access"&&pendingAccess()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pendingAccess()}</span>`:""}${k==="pwreqs"&&pwPending(me).length?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pwPending(me).length}</span>`:""}${k==="followups"&&overdue?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${overdue}</span>`:""}</a>`).join("")}
+ ${nav.map(([k,t])=>`<a href="#${k}" class="${k===view||(isHist&&k===(me.role==="Sales Worker"?"my-leads":"leads"))?"on":""}">${t}${k==="new-leads"&&newCount(me)?`<span class="pill" style="background:var(--blue);color:#fff;box-shadow:none;padding:1px 8px">${newCount(me)}</span>`:""}${k==="leave"&&me.role!=="Sales Worker"&&S.leaves.some(x=>x.status==="Pending")?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${S.leaves.filter(x=>x.status==="Pending").length}</span>`:""}${k==="access"&&pendingAccess()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pendingAccess()}</span>`:""}${k==="logouts"&&loUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${loUnseen()}</span>`:""}${k==="pwreqs"&&pwPending(me).length?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pwPending(me).length}</span>`:""}${k==="followups"&&overdue?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${overdue}</span>`:""}</a>`).join("")}
  <div class="who">${esc(me.name)}<br><span style="opacity:.7">${esc(me.role)}</span></div></nav>
  <main><div class="mbrand"><img src="${BR().logo}" alt=""><b>${esc(BR().name)}</b><span class="mute" style="font-size:12px">${esc(me.role)}</span></div>${me.role==="Sales Worker"&&!LIM()?breakBar(me):""}${LIM()?`<div class="lim">Leads workspace · ${esc(BR().name)}<span class="sp"></span><a href="#main-access" style="color:var(--blue);font-weight:600">Aadhav main panel →</a></div>`:""}<div class="top"><h1>${isHist?"Lead history":nav.find(n=>n[0]===view)[1]}</h1><div class="row">${isHist?`<a href="#${me.role==="Sales Worker"?"my-leads":"leads"}" class="mute" style="text-decoration:none">← Back to leads</a>`:""}${me.role==="Sales Worker"&&!LIM()?pill(me.status):""}<div class="pm"><button class="pmbtn" data-a="pmenu" aria-haspopup="true" aria-expanded="false"><span class="av" style="width:34px;height:34px;font-size:14px">${esc(me.name[0])}</span><span class="pmn">${esc(me.name.split(" ")[0])}</span><span aria-hidden="true">▾</span></button>
  <div class="pmenu" id="pmenu" hidden><div class="row" style="flex-wrap:nowrap;padding:4px 4px 12px"><span class="av">${esc(me.name[0])}</span><div><b>${esc(me.name)}</b><div class="mute" style="font-size:12.5px">${esc(me.desig||me.role)}</div><div class="mute" style="font-size:12px;overflow-wrap:anywhere">${esc(me.email||"")}</div></div></div>
@@ -947,11 +947,12 @@ document.addEventListener("input",e=>{if(e.target.id==="ffq"){FF.q=e.target.valu
 select[data-assign]{min-width:130px}td:last-child{white-space:nowrap}
 .binkind{display:inline-block;min-width:96px;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}`;document.head.appendChild(st)})();
 const DEL_ADMIN=["campaign","holiday","user"];
-const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user"};
-function canDel(kind){if(guest||!S.me)return false;const r=U(S.me).role;if(r!=="Admin"&&r!=="Sales Manager")return false;if(DEL_ADMIN.includes(kind)&&r!=="Admin")return false;if(LIM()&&!["lead","note","followup"].includes(kind))return false;return true}
+const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user",logout:"logout"};
+function canDel(kind){if(guest||!S.me)return false;const r=U(S.me).role;if(r!=="Admin"&&r!=="Sales Manager")return false;if(DEL_ADMIN.includes(kind)&&r!=="Admin")return false;if(LIM()&&!["lead","note","followup","logout"].includes(kind))return false;return true}
 function delB(kind,id,what){return canDel(kind)?`<button class="ghost delb" data-x="del" data-kind="${kind}" data-id="${esc(String(id))}" data-what="${esc(what||"")}" title="Delete ${DEL_NAME[kind]}" aria-label="Delete ${DEL_NAME[kind]}">🗑</button>`:""}
 (()=>{const add=(arr,k,t,before)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===before);arr.splice(i<0?arr.length:i,0,[k,t])};
- add(NAV.Admin,"trash","Recycle bin","profile");add(NAV_LIM.Admin,"trash","Recycle bin","profile")})();
+ add(NAV.Admin,"trash","Recycle bin","profile");add(NAV_LIM.Admin,"trash","Recycle bin","profile");
+ for(const N of [NAV,NAV_LIM])for(const r of ["Admin","Sales Manager"])add(N[r],"logouts","App logouts","pwreqs")})();
 VIEWS.trash=me=>{const T=S.trash||[];
  return `<p class="mute" style="margin:0 0 14px">Everything deleted by you or a manager comes here first. Restore it if it was a mistake, or delete it for good. Deleting a lead for good also removes its call recordings.</p>
  <div class="card scroll"><div class="row" style="margin-bottom:8px"><h2>Recycle bin</h2><span class="sp"></span>${T.length?'<button class="warn" data-x="purgeall">Empty recycle bin</button>':""}</div>
@@ -973,6 +974,25 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b
   case "purgeall":e.stopPropagation();return modal(`<h2>Empty the recycle bin?</h2><p class="mute">All ${(S.trash||[]).length} item(s) are deleted for good, including call recordings of deleted leads. This can't be undone.</p><div class="row"><button class="warn" data-x="purgeallgo">Empty recycle bin</button><button class="ghost" data-a="close">Cancel</button></div>`);
   case "purgeallgo":e.stopPropagation();return api("purge",{all:true});
  }},true);
+
+/* ---------- App logouts (worker phone app) ---------- */
+const loUnseen=()=>(S.logouts||[]).filter(x=>!x.seen).length;
+let LOF={from:"",to:""};
+VIEWS.logouts=me=>{let ls=[...(S.logouts||[])];
+ if(LOF.from||LOF.to){const a=LOF.from?new Date(LOF.from+"T00:00").getTime():0,z=LOF.to?new Date(LOF.to+"T23:59:59").getTime():9e15;ls=ls.filter(x=>x.t>=a&&x.t<=z)}
+ const un=ls.filter(x=>!x.seen).length;
+ return `<p class="mute" style="margin:0 0 14px">When a worker logs out of the phone app, it shows here with the time and reason. Last 30 days.</p>
+ <div class="datebar"><label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">From</span><input id="lofrom" type="date" value="${esc(LOF.from)}"></label>
+ <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">To</span><input id="loto" type="date" value="${esc(LOF.to)}"></label>
+ <button class="ghost" data-x="loq" data-k="today">Today</button><button class="ghost" data-x="loq" data-k="all">All dates</button><span class="sp"></span>${un?`<button class="pri" data-x="loseen" data-all="1">Mark all as seen (${un})</button>`:""}</div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Worker</th><th>Logged out at</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
+ ${ls.map(x=>`<tr style="${x.seen?"":"background:light-dark(#fff6e0,#2c2616)"}"><td><b>${esc(x.name)}</b></td><td style="white-space:nowrap">${fmtDT(x.t)}</td><td>${x.reason?esc(x.reason):'<span class="mute">No reason given</span>'}</td>
+ <td>${x.seen?`<span class="pill s-online">Seen</span><br><span class="mute" style="font-size:12px">by ${esc(x.seenBy)}</span>`:'<span class="pill s-break">New</span>'}</td>
+ <td style="white-space:nowrap">${x.seen?"":`<button class="pri" data-x="loseen" data-id="${esc(x.id)}">Mark seen</button>`}${delB("logout",x.id,x.name+" · "+fmtDT(x.t))}</td></tr>`).join("")||'<tr><td colspan="5" class="mute">No logouts from the app</td></tr>'}</tbody></table></div>`};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b)return;const d=b.dataset;
+ if(d.x==="loseen"){e.stopPropagation();return api("logoutSeen",d.all?{all:true}:{id:d.id})}
+ if(d.x==="loq"){e.stopPropagation();LOF=d.k==="today"?{from:ymd(new Date()),to:ymd(new Date())}:{from:"",to:""};return render()}},true);
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="lofrom"){LOF.from=t.value;render()}if(t.id==="loto"){LOF.to=t.value;render()}});
 }
 </script>
 </body>
