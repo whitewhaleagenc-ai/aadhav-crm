@@ -185,8 +185,8 @@ async function doLogin() {
   finally { const g = $("lgo"); if (g) g.disabled = false; }
 }
 function startDemo() { cfg = { server: "", token: "demo", demo: true }; store.set("cfg", cfg); DEMO.reset(); applyState(DEMO.state()); tab = "today"; render(); toast("Demo mode – sample data, nothing is sent"); }
-async function signOut(msg, reason) {
-  if (cfg.token && !cfg.demo && reason !== undefined) try { await fetch(base() + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }); } catch (e) {}
+async function signOut(msg, reason, extra) {
+  if (cfg.token && !cfg.demo && reason !== undefined) try { await fetch(base() + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ reason, ...(extra || {}) }) }); } catch (e) {}
   cfg = { server: cfg.server, token: "", demo: false }; store.set("cfg", cfg); ST = S = null; openLead = sheet = null; loginMsg = msg || ""; render();
 }
 function loginView() {
@@ -317,8 +317,8 @@ function render() {
   const app = $("app");
   if (!S) { app.innerHTML = loginView(); return; }
   const y = window.scrollY;
-  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : resultSheet()) : "");
-  if (sheet) syncFollow();
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : resultSheet()) : "");
+  if (sheet && sheet.type !== "logout" && sheet.type !== "calls") syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
 }
 function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = CLOSED.includes(s.value) ? "none" : ""; }
@@ -411,7 +411,9 @@ document.addEventListener("click", async e => {
     case "findrec": return findRec(false);
     case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
     case "pass": return act("passwordChange", { old: $("pold").value, password: $("pnew").value }, { err: m => { $("pperr").textContent = m; } });
-    case "logout": if (confirmTwice(el, "Tap again to log out")) return signOut("", "Manual logout"); return;
+    case "logout": sheet = { type: "logout" }; return render();
+    case "loreason": { const t = $("lonote"); if (t) { t.value = el.dataset.r; t.focus(); } return; }
+    case "dologout": { const note = ($("lonote") || {}).value || ""; el.disabled = true; return signOut("You logged out. Your admin and manager can see it.", "App logout" + (note.trim() ? " – " + note.trim().slice(0, 100) : ""), { app: true, note: note.trim() }); }
   }
 });
 function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const h = el.innerHTML; el.innerHTML = (el.querySelector(".knob") ? '<span class="knob"></span>' : "") + esc(msg); setTimeout(() => { if (el.isConnected) { el.innerHTML = h; delete el.dataset.sure; } }, 3000); return false; }
@@ -421,6 +423,13 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { q = e.target.value; const c = $("leadlist"), tmp = document.createElement("div"); tmp.innerHTML = leadsView(); c.innerHTML = tmp.querySelector("#leadlist").innerHTML; } });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && !S && (e.target.id === "lpw" || e.target.id === "lid")) doLogin(); });
+function logoutSheet() {
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Log out?</h2>
+   <p class="mute small" style="margin:4px 0 12px">Your admin and manager will see that you logged out, with the time and your reason.</p>
+   <div class="row" style="flex-wrap:wrap;gap:8px">${["Going home", "Lunch", "Phone problem", "Field visit", "Personal work"].map(r => `<button class="ghost" style="min-height:38px;padding:4px 12px;font-size:13.5px" data-a="loreason" data-r="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+   <label for="lonote" style="margin-top:12px">Reason (optional)</label><textarea id="lonote" rows="2" maxlength="200" placeholder="Why are you logging out?"></textarea>
+   <div class="row" style="margin-top:14px"><button class="warn" style="flex:2" data-a="dologout">Log out</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;
+}
 function goBack() { if (sheet) { sheet = null; render(); return true; } if (openLead) { openLead = null; render(); return true; } if (S && tab !== "today") { tab = "today"; render(); return true; } return false; }
 window.onBack = () => goBack();
 ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
