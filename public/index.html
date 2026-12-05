@@ -207,7 +207,7 @@ function render(){
  const me=U(S.me),nav=(LIM()?NAV_LIM:NAV)[me.role].filter(n=>n[0]!=="companies"||BR().main);const isHist=view.startsWith("history-")&&S.leads.some(l=>l.id===view.slice(8)&&(me.role!=="Sales Worker"||l.assigned===me.id));if(!isHist&&!nav.some(n=>n[0]===view))view=nav[0][0];
  const overdue=S.leads.filter(l=>l.follow&&l.follow<Date.now()&&(me.role!=="Sales Worker"||l.assigned===me.id)).length;
  root.innerHTML=`<div class="app"><nav><div class="brand"><img src="${BR().logo}" alt=""><div><b>${esc(BR().name)}</b><small>${esc(me.role)} panel</small></div></div>${me.role==="Admin"&&(BR().main||rootAdmin)?`<label for="cosw" style="margin:-8px 6px 4px">Switch company</label><select id="cosw" style="margin:0 0 10px;width:auto">${Object.entries(BRANDS).map(([k,B])=>`<option value="${k}" ${k===CO?"selected":""}>${esc(B.name)}</option>`).join("")}</select>`:""}
- ${nav.map(([k,t])=>`<a href="#${k}" class="${k===view||(isHist&&k===(me.role==="Sales Worker"?"my-leads":"leads"))?"on":""}">${t}${k==="new-leads"&&newCount(me)?`<span class="pill" style="background:var(--blue);color:#fff;box-shadow:none;padding:1px 8px">${newCount(me)}</span>`:""}${k==="leave"&&me.role!=="Sales Worker"&&S.leaves.some(x=>x.status==="Pending")?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${S.leaves.filter(x=>x.status==="Pending").length}</span>`:""}${k==="access"&&pendingAccess()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pendingAccess()}</span>`:""}${k==="logouts"&&loUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${loUnseen()}</span>`:""}${k==="pwreqs"&&pwPending(me).length?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pwPending(me).length}</span>`:""}${k==="followups"&&overdue?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${overdue}</span>`:""}</a>`).join("")}
+ ${nav.map(([k,t])=>`<a href="#${k}" class="${k===view||(isHist&&k===(me.role==="Sales Worker"?"my-leads":"leads"))?"on":""}">${t}${k==="new-leads"&&newCount(me)?`<span class="pill" style="background:var(--blue);color:#fff;box-shadow:none;padding:1px 8px">${newCount(me)}</span>`:""}${k==="leave"&&me.role!=="Sales Worker"&&S.leaves.some(x=>x.status==="Pending")?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${S.leaves.filter(x=>x.status==="Pending").length}</span>`:""}${k==="access"&&pendingAccess()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pendingAccess()}</span>`:""}${k==="punches"&&puUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${puUnseen()}</span>`:""}${k==="logouts"&&loUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${loUnseen()}</span>`:""}${k==="pwreqs"&&pwPending(me).length?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pwPending(me).length}</span>`:""}${k==="followups"&&overdue?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${overdue}</span>`:""}</a>`).join("")}
  <div class="who">${esc(me.name)}<br><span style="opacity:.7">${esc(me.role)}</span></div></nav>
  <main><div class="mbrand"><img src="${BR().logo}" alt=""><b>${esc(BR().name)}</b><span class="mute" style="font-size:12px">${esc(me.role)}</span></div>${me.role==="Sales Worker"&&!LIM()?breakBar(me):""}${LIM()?`<div class="lim">Leads workspace · ${esc(BR().name)}<span class="sp"></span><a href="#main-access" style="color:var(--blue);font-weight:600">Aadhav main panel →</a></div>`:""}<div class="top"><h1>${isHist?"Lead history":nav.find(n=>n[0]===view)[1]}</h1><div class="row">${isHist?`<a href="#${me.role==="Sales Worker"?"my-leads":"leads"}" class="mute" style="text-decoration:none">← Back to leads</a>`:""}${me.role==="Sales Worker"&&!LIM()?pill(me.status):""}<div class="pm"><button class="pmbtn" data-a="pmenu" aria-haspopup="true" aria-expanded="false"><span class="av" style="width:34px;height:34px;font-size:14px">${esc(me.name[0])}</span><span class="pmn">${esc(me.name.split(" ")[0])}</span><span aria-hidden="true">▾</span></button>
  <div class="pmenu" id="pmenu" hidden><div class="row" style="flex-wrap:nowrap;padding:4px 4px 12px"><span class="av">${esc(me.name[0])}</span><div><b>${esc(me.name)}</b><div class="mute" style="font-size:12.5px">${esc(me.desig||me.role)}</div><div class="mute" style="font-size:12px;overflow-wrap:anywhere">${esc(me.email||"")}</div></div></div>
@@ -283,7 +283,7 @@ function callsTable(list,showWorker=true){
  </tbody></table></div>`;
 }
 function attendance(){
- const rows=workers().map(w=>{const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t));const li=ev.find(e=>e.type==="login"),lo=ev.filter(e=>e.type==="logout").pop(),ci=ev.find(e=>e.type==="checkin"),co=ev.filter(e=>e.type==="checkout").pop();
+ const rows=workers().map(w=>{const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t));const li=ev.find(e=>e.type==="login"),lo=ev.filter(e=>e.type==="logout").pop(),ci=ev.find(e=>e.type==="checkin"),co=checks(w.id).co;
   const end=w.status==="off"&&lo?lo.t:Date.now();const work=li?end-li.t:0;
   const br=ev.filter(e=>e.type==="break").map(e=>{const b=bset(e.key),len=(e.end||Date.now())-e.t;return {b,len,over:len-b.min*60000}});
   const brT=br.reduce((a,x)=>a+x.len,0),overT=br.reduce((a,x)=>a+Math.max(0,x.over),0),idleT=ev.filter(e=>e.type==="idle").reduce((a,e)=>a+((e.end||Date.now())-e.t),0);
@@ -300,7 +300,7 @@ function weekChart(uid){const days=[];for(let i=6;i>=0;i--){const d=new Date();d
  return `<div class="card"><div class="row"><h2>Call stats</h2><span class="sp"></span><span class="mute" style="font-size:12.5px">Talk minutes, last 7 days</span></div><div class="chart"><div class="ax">${[4,3,2,1,0].map(i=>`<span>${Math.round(top*i/4)}</span>`).join("")}</div>${vals.map((v,i)=>`<div class="col ${i===6?"today":""}" title="${v} min – open calls" data-go="calls" data-f='${esc(JSON.stringify({day:ymd(days[i])}))}'><i style="height:${Math.max(4,v/top*140)}px"></i><span>${i===6?"Today":days[i].toLocaleDateString([], {weekday:"short"})}</span></div>`).join("")}</div></div>`}
 const newLeads=me=>S.leads.filter(l=>l.status==="New"&&(me.role!=="Sales Worker"||l.assigned===me.id)).sort((a,b)=>b.created-a.created);
 const newCount=me=>newLeads(me).length;
-function checks(uid){const ev=S.log.filter(e=>e.u===uid&&isToday(e.t));return {ci:ev.find(e=>e.type==="checkin"),co:ev.filter(e=>e.type==="checkout").pop()}}
+function checks(uid){const ev=S.log.filter(e=>e.u===uid&&isToday(e.t)&&(e.type==="checkin"||e.type==="checkout")).sort((a,b)=>a.t-b.t);const ci=ev.find(e=>e.type==="checkin"),last=ev[ev.length-1],on=!!last&&last.type==="checkin";let worked=0,st=null;for(const e of ev){if(e.type==="checkin"&&st===null)st=e.t;else if(e.type==="checkout"&&st!==null){worked+=e.t-st;st=null}}if(st!==null)worked+=Date.now()-st;return {ci,co:on?undefined:ev.filter(e=>e.type==="checkout").pop(),on,worked,ev,last}}
 function checkCard_v1(me){const {ci,co}=checks(me.id);const worked=ci?((co?co.t:Date.now())-ci.t):0;
  return `<div class="card row" style="margin-bottom:18px"><div><h2>Attendance today</h2><div class="mute" style="font-size:13.5px;margin-top:4px">Check-in <b style="color:var(--ink)">${ci?fmtT(ci.t):"—"}</b>${ci&&isLate(ci.t)?` <span class="pill s-idle">Late · ${fmtLate(ci.t)}</span>`:""} · Check-out <b style="color:var(--ink)">${co?fmtT(co.t):"—"}</b>${ci?` · Worked <b style="color:var(--ink)">${dur(worked/1000)}</b>`:""}</div></div><span class="sp"></span>
  <button class="pri" data-a="checkin" ${ci?"disabled":""}>${ci?"Checked in ✓":"Check in"}</button><button class="warn" data-a="checkout" ${!ci||co?"disabled":""}>${co?"Checked out ✓":"Check out"}</button></div>`}
@@ -641,7 +641,7 @@ document.addEventListener("click",e=>{const pmx=document.getElementById("pmenu")
  case "savecamp":return api("campAdd",{name:val("ccn"),form:val("ccf"),formId:val("ccid"),platform:val("ccp"),spend:val("ccs"),rule:val("ccr")},{err:errTo("ccerr")});
  case "addhol":return api("holidayAdd",{d:val("hd"),n:val("hn")},{err:errTo("herr")});
  case "checkin":return api("checkin");
- case "checkout":return modal(`<h2>Check out for today?</h2><p class="mute">Your check-out time is recorded in the attendance report.</p><div class="row"><button class="warn" data-a="checkoutok">Check out</button><button class="ghost" data-a="close">Cancel</button></div>`);
+ case "checkout":return modal(`<h2>Check out now?</h2><p class="mute">You can check in again later. Each switch is recorded and shown to your admin and manager.</p><div class="row"><button class="warn" data-a="checkoutok">Check out</button><button class="ghost" data-a="close">Cancel</button></div>`);
  case "checkoutok":return api("checkout");
  case "addnote":return api("addNote",{lead:d.id,text:val("hnote")},{err:errTo("hnerr")});
  case "editemail":return modal(`<h2>Customer email</h2><label for="ee">Email ID</label><input id="ee" type="email" value="${esc(L(d.id).email||"")}"><p id="eerr" class="red" style="min-height:18px"></p><div class="row"><button class="pri" data-a="saveemail" data-id="${esc(d.id)}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`);
@@ -753,9 +753,10 @@ function kpis(me){
   kbox("Recordings missing",cs.filter(c=>!c.rec&&c.dur>0).length,cp,{day:"today",missing:1},1)].join("")}</div>`}
 
 /* ---------- check-in / check-out switch (manual only) ---------- */
-function checkCard(me){const {ci,co}=checks(me.id),on=!!ci&&!co,worked=ci?((co?co.t:Date.now())-ci.t):0;
- return `<div class="card row" style="margin-bottom:18px"><div><h2>Attendance today</h2><div class="mute" style="font-size:13.5px;margin-top:4px">Check-in <b style="color:var(--ink)">${ci?fmtT(ci.t):"—"}</b>${ci&&isLate(ci.t)?` <span class="pill s-idle">Late · ${fmtLate(ci.t)}</span>`:""} · Check-out <b style="color:var(--ink)">${co?fmtT(co.t):"—"}</b>${ci?` · Worked <b style="color:var(--ink)">${dur(worked/1000)}</b>`:""}</div></div><span class="sp"></span>
- ${co?`<span class="pill s-off" style="padding:10px 16px">Day finished · checked out ${fmtT(co.t)}</span>`:`<button class="sw ${on?"on":""}" role="switch" aria-checked="${on}" data-a="${on?"checkout":"checkin"}" title="${on?"Tap to check out":"Tap to check in"}"><span class="knob"></span>${on?"ON · Checked in":"OFF · Tap to check in"}</button>`}</div>`}
+function checkCard(me){const {ci,on,worked,ev,last}=checks(me.id);const who=me.role==="Sales Manager"?"the admin":"your manager and the admin";
+ return `<div class="card row attcard" style="margin-bottom:18px"><div><h2>Attendance today</h2><div class="mute" style="font-size:13.5px;margin-top:4px">${ci?`First check-in <b style="color:var(--ink)">${fmtT(ci.t)}</b>${isLate(ci.t)?` <span class="pill s-idle">Late · ${fmtLate(ci.t)}</span>`:""} · ${on?"ON":"OFF"} since <b style="color:var(--ink)">${fmtT(last.t)}</b> · Worked <b style="color:var(--ink)">${dur(worked/1000)}</b>`:"Not checked in yet today"}</div>
+ ${ev.length>1?`<div class="mute" style="font-size:12.5px;margin-top:4px">${ev.map(e=>`${e.type==="checkin"?"In":"Out"} ${fmtT(e.t)}`).join(" · ")}</div>`:""}<div class="mute" style="font-size:12px;margin-top:4px">You can switch ON and OFF as many times as you need. ${who[0].toUpperCase()+who.slice(1)} can see each switch.</div></div><span class="sp"></span>
+ <button class="sw ${on?"on":""}" role="switch" aria-checked="${on}" data-a="${on?"checkout":"checkin"}" title="${on?"Tap to check out":"Tap to check in"}"><span class="knob"></span>${on?"ON · Checked in":ev.length?"OFF · Tap to check in again":"OFF · Tap to check in"}</button></div>`}
 
 /* ---------- password change requests ---------- */
 const pwTag=s=>`<span class="pill ${s==="Approved"?"s-online":s==="Rejected"?"s-idle":"s-break"}">${s}</span>`;
@@ -947,7 +948,7 @@ document.addEventListener("input",e=>{if(e.target.id==="ffq"){FF.q=e.target.valu
 select[data-assign]{min-width:130px}td:last-child{white-space:nowrap}
 .binkind{display:inline-block;min-width:96px;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}`;document.head.appendChild(st)})();
 const DEL_ADMIN=["campaign","holiday","user"];
-const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user",logout:"logout"};
+const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user",logout:"logout",punch:"check-in / out"};
 function canDel(kind){if(guest||!S.me)return false;const r=U(S.me).role;if(r!=="Admin"&&r!=="Sales Manager")return false;if(DEL_ADMIN.includes(kind)&&r!=="Admin")return false;if(LIM()&&!["lead","note","followup","logout"].includes(kind))return false;return true}
 function delB(kind,id,what){return canDel(kind)?`<button class="ghost delb" data-x="del" data-kind="${kind}" data-id="${esc(String(id))}" data-what="${esc(what||"")}" title="Delete ${DEL_NAME[kind]}" aria-label="Delete ${DEL_NAME[kind]}">🗑</button>`:""}
 (()=>{const add=(arr,k,t,before)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===before);arr.splice(i<0?arr.length:i,0,[k,t])};
@@ -993,6 +994,50 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b
  if(d.x==="loseen"){e.stopPropagation();return api("logoutSeen",d.all?{all:true}:{id:d.id})}
  if(d.x==="loq"){e.stopPropagation();LOF=d.k==="today"?{from:ymd(new Date()),to:ymd(new Date())}:{from:"",to:""};return render()}},true);
 document.addEventListener("change",e=>{const t=e.target;if(t.id==="lofrom"){LOF.from=t.value;render()}if(t.id==="loto"){LOF.to=t.value;render()}});
+
+/* ---------- Check-in / out alerts ---------- */
+const puUnseen=()=>(S.punches||[]).filter(x=>!x.seen).length;
+(()=>{for(const r of ["Admin","Sales Manager"]){const a=NAV[r];if(a&&!a.some(n=>n[0]==="punches")){const i=a.findIndex(n=>n[0]==="attendance");a.splice(i<0?a.length:i+1,0,["punches","Check-in / out"])}}})();
+let PUF={from:"",to:"",who:""};
+VIEWS.punches=me=>{let ls=[...(S.punches||[])];
+ if(PUF.from||PUF.to){const a=PUF.from?new Date(PUF.from+"T00:00").getTime():0,z=PUF.to?new Date(PUF.to+"T23:59:59").getTime():9e15;ls=ls.filter(x=>x.t>=a&&x.t<=z)}
+ if(PUF.who)ls=ls.filter(x=>x.u===PUF.who);
+ const people=[...new Map((S.punches||[]).map(x=>[x.u,x.name])).entries()],un=ls.filter(x=>!x.seen).length;
+ return `<p class="mute" style="margin:0 0 14px">Every time ${me.role==="Admin"?"a manager or worker":"a worker"} switches check-in ON or OFF, it shows here. Last 30 days.</p>
+ <div class="datebar"><select id="puwho" aria-label="Person"><option value="">Everyone</option>${people.map(([id,n])=>`<option value="${esc(id)}" ${PUF.who===id?"selected":""}>${esc(n)}</option>`).join("")}</select>
+ <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">From</span><input id="pufrom" type="date" value="${esc(PUF.from)}"></label>
+ <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">To</span><input id="puto" type="date" value="${esc(PUF.to)}"></label>
+ <button class="ghost" data-x="puq" data-k="today">Today</button><button class="ghost" data-x="puq" data-k="all">All dates</button><span class="sp"></span>${un?`<button class="pri" data-x="puseen" data-all="1">Mark all as seen (${un})</button>`:""}</div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Person</th><th>Switched</th><th>Time</th><th>Status</th><th></th></tr></thead><tbody>
+ ${ls.map(x=>`<tr style="${x.seen?"":"background:light-dark(#fff6e0,#2c2616)"}"><td><b>${esc(x.name)}</b><br><span class="mute" style="font-size:12.5px">${esc(x.role)}</span></td>
+ <td>${x.type==="checkin"?'<span class="pill s-online"><i class="dot"></i>ON · checked in</span>':'<span class="pill s-off">OFF · checked out</span>'}</td><td style="white-space:nowrap">${fmtDT(x.t)}${x.type==="checkin"&&isLate(x.t)&&!(S.punches||[]).some(y=>y.u===x.u&&y.type==="checkin"&&y.t<x.t&&isToday(y.t)===isToday(x.t)&&new Date(y.t).toDateString()===new Date(x.t).toDateString())?' <span class="pill s-idle">Late</span>':""}</td>
+ <td>${x.seen?`<span class="pill s-online">Seen</span><br><span class="mute" style="font-size:12px">by ${esc(x.seenBy)}</span>`:'<span class="pill s-break">New</span>'}</td>
+ <td style="white-space:nowrap">${x.seen?"":`<button class="pri" data-x="puseen" data-id="${esc(x.id)}">Mark seen</button>`}${delB("punch",x.id,x.name+" · "+fmtDT(x.t))}</td></tr>`).join("")||'<tr><td colspan="5" class="mute">No check-ins yet</td></tr>'}</tbody></table></div>`};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b)return;const d=b.dataset;
+ if(d.x==="puseen"){e.stopPropagation();return api("punchSeen",d.all?{all:true}:{id:d.id})}
+ if(d.x==="puq"){e.stopPropagation();PUF.from=PUF.to=d.k==="today"?ymd(new Date()):"";return render()}},true);
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="pufrom"){PUF.from=t.value;render()}if(t.id==="puto"){PUF.to=t.value;render()}if(t.id==="puwho"){PUF.who=t.value;render()}});
+
+/* ---------- Glow when checked in, dim when checked out ---------- */
+(()=>{const st=document.createElement("style");st.textContent=`.fx{position:fixed;inset:0;z-index:90;pointer-events:none;display:grid;place-items:center;animation:fxfade 1.9s ease forwards}
+.fx.in{background:radial-gradient(circle at 50% 45%,rgba(46,204,113,.5),rgba(46,204,113,.1) 45%,rgba(46,204,113,0) 75%)}
+.fx.out{background:rgba(10,16,35,.55);backdrop-filter:grayscale(1)}
+.fx b{font-size:30px;font-weight:800;color:#fff;padding:16px 30px;border-radius:44px;background:#1e8a5a;box-shadow:0 0 60px rgba(46,204,113,.9);animation:fxpop .55s ease}
+.fx.out b{background:#3a3f55;box-shadow:0 10px 34px rgba(0,0,0,.45)}
+@keyframes fxfade{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@keyframes fxpop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+body.onduty .attcard{animation:glow 2.6s ease-in-out infinite;border:1.5px solid #2ecc71}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,.15),0 0 16px rgba(46,204,113,.35)}50%{box-shadow:0 0 0 3px rgba(46,204,113,.25),0 0 38px rgba(46,204,113,.6)}}
+body.offduty main>*:not(.attcard):not(.top):not(.mbrand){opacity:.42;filter:grayscale(.8);transition:opacity .5s,filter .5s}
+body.offduty nav{filter:grayscale(.6) brightness(.8);transition:filter .5s}
+body.offduty .attcard{border:1.5px dashed #9aa0b5}`;document.head.appendChild(st)})();
+let dutyPrev;
+function dutyFx(){let track=false,on=false,started=false;
+ try{if(S&&S.me&&!guest&&!LIM()){const me=U(S.me);if(me&&(me.role==="Sales Worker"||me.role==="Sales Manager")){track=true;const c=checks(me.id);on=!!c.on;started=!!c.ci}}}catch(e){}
+ document.body.classList.toggle("onduty",track&&on);document.body.classList.toggle("offduty",track&&!on);
+ if(track&&dutyPrev!==undefined&&dutyPrev!==on&&(on||started)){const d=document.createElement("div");d.className="fx "+(on?"in":"out");d.innerHTML=`<b>${on?"✓ Checked in":"Checked out"}</b>`;document.body.appendChild(d);setTimeout(()=>d.remove(),2000)}
+ dutyPrev=track?on:undefined}
+new MutationObserver(dutyFx).observe(document.getElementById("root"),{childList:true});
 }
 </script>
 </body>
