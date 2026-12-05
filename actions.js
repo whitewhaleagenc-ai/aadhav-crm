@@ -18,6 +18,22 @@ const now = () => Date.now();
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isEmail = s => /^\S+@\S+\.\S+$/.test(s);
+// Indian mobile: exactly 10 digits starting 6-9 (a leading +91 / 91 / 0 is allowed and removed). Returns "+91 98765 43210" or "".
+function mobile(p) {
+  let d = String(p ?? "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2); else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : "";
+}
+const PHONE_MSG = "Enter a valid 10-digit mobile number (numbers only, starting with 6, 7, 8 or 9)";
+// Follow-up is needed for every status except a closed lead
+const CLOSED = ["Converted", "Not interested"];
+function followFor(status, f) {
+  if (CLOSED.includes(status)) return null;
+  const fu = +f || 0;
+  need(fu, "Pick the next follow-up date and time");
+  need(fu > Date.now() - 5 * 60000, "The next follow-up must be in the future");
+  return fu;
+}
 
 function settingsOf(coId) { return { ...DEFAULT_SETTINGS, ...J(company(coId).settings, {}) }; }
 function role(ctx, ...roles) { need(roles.includes(ctx.role), "You don't have permission for this", 403); }
@@ -46,10 +62,11 @@ function loginTaken(phone, email, exceptId) {
   return null;
 }
 function createUser(coId, { name, role: r, phone, email, password, desig }) {
-  name = str(name, 80); phone = str(phone, 20); email = str(email, 120).toLowerCase(); password = String(password || "");
+  name = str(name, 80); email = str(email, 120).toLowerCase(); password = String(password || "");
   need(name, "Enter a name");
   need(ROLES.includes(r), "Pick a role");
-  need(ph10(phone).length === 10 || isEmail(email), "Enter a 10-digit phone or an email for login");
+  if (str(phone)) { phone = mobile(phone); need(phone, PHONE_MSG); } else phone = "";
+  need(phone || isEmail(email), "Enter a 10-digit mobile number or an email for login");
   need(!email || isEmail(email), "Check the email address");
   need(password.length >= 6, "Password must be at least 6 characters");
   const taken = loginTaken(phone, email); need(!taken, taken);
@@ -141,14 +158,14 @@ const A = {
   addLead(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
     need(str(d.name), "Enter a name");
+    const phone = mobile(d.phone); need(phone, PHONE_MSG);
     need(!d.email || isEmail(str(d.email)), "Check the email address");
     const st = ["New", "Interested", "Call back"].includes(d.status) ? d.status : "New";
-    const fu = +d.follow || null;
-    need(st !== "Call back" || fu, "Pick the follow-up time");
+    const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
     const assigned = d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
-    const r = addLeadRow(ctx.co.id, { name: d.name, phone: d.phone, email: d.email, city: d.city, source: d.source, camp, assigned });
+    const r = addLeadRow(ctx.co.id, { name: d.name, phone, email: d.email, city: d.city, source: d.source, camp, assigned });
     if (r.skipped) throw new Fail(r.skipped === "Missing 10-digit phone" ? "Enter a 10-digit phone number" : "This number is already in the CRM: " + r.skipped.replace("Duplicate – already ", ""));
     if (st !== "New") db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(st, fu, r.id);
     const parts = [str(d.req, 300) && "Requirement: " + str(d.req, 300), str(d.note, 2000)].filter(Boolean);
@@ -165,7 +182,8 @@ const A = {
     db.transaction(() => {
       for (const r of rows) {
         const assigned = d.assign && d.assign !== "rr" ? d.assign : ws.length ? ws[i % ws.length] : null;
-        const res = addLeadRow(ctx.co.id, { name: r.name, phone: r.phone, email: r.email, city: r.city, source: r.source, assigned });
+        const ph = mobile(r.phone);
+        const res = ph ? addLeadRow(ctx.co.id, { name: r.name, phone: ph, email: r.email, city: r.city, source: r.source, assigned }) : { skipped: "Not a valid 10-digit mobile" };
         if (res.id) { added++; i++; } else skipped++;
       }
     })();
@@ -180,10 +198,9 @@ const A = {
   leadUpdate(ctx, d) {
     const l = leadFor(ctx, d.lead);
     need(STATUSES.includes(d.status), "Pick a status");
-    const text = str(d.note, 2000); need(text, "Add a short note");
-    const fu = +d.follow || null;
-    need(!["Call back", "Busy"].includes(d.status) || fu, "Pick the next follow-up time");
-    db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, ["Call back", "Busy", "Interested"].includes(d.status) ? fu : null, l.id);
+    const text = str(d.note, 2000); need(text, "Add a note – it is required");
+    const fu = followFor(d.status, d.follow);
+    db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text); return { msg: "Lead updated" };
   },
   addNote(ctx, d) { const l = leadFor(ctx, d.lead); need(str(d.text), "Write a note first"); note(ctx, l.id, d.text); return { msg: "Note saved" }; },
@@ -199,12 +216,11 @@ const A = {
     mainOnly(ctx); role(ctx, "Sales Worker");
     const l = leadFor(ctx, d.lead);
     need(STATUSES.includes(d.status) && d.status !== "New", "Pick a status");
-    const text = str(d.note, 2000); need(text, "Add a short note first");
-    const fu = +d.follow || null;
-    need(!["Call back", "Busy"].includes(d.status) || fu, "Pick the next call date and time");
+    const text = str(d.note, 2000); need(text, "Add a note – it is required");
+    const fu = followFor(d.status, d.follow);
     const dur = Math.max(0, Math.min(6 * 3600, Math.round(+d.dur || 0)));
     const id = insert("calls", "C", { co: ctx.co.id, lead: l.id, worker: ctx.user.id, t: +d.t0 || now(), dur, status: d.status, rec: 0 });
-    db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, ["Call back", "Busy"].includes(d.status) ? fu : null, l.id);
+    db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text); setStatus(ctx.user.id, "online");
     return { msg: "Call saved", callId: id };
   },
@@ -280,15 +296,34 @@ const A = {
     return { msg: `${u.name} removed${nl ? ` – reassign their ${nl} lead(s)` : ""}` };
   },
   profileSave(ctx, d) {
-    const p = str(d.phone, 20), e = str(d.email, 120).toLowerCase();
-    need(ph10(p).length === 10, "Enter a 10-digit contact number"); need(isEmail(e), "Check the email address");
+    const p = mobile(d.phone), e = str(d.email, 120).toLowerCase();
+    need(p, PHONE_MSG); need(isEmail(e), "Check the email address");
     const taken = loginTaken(p, e, ctx.user.id); need(!taken, taken);
     db.prepare("UPDATE users SET phone=?, phone10=?, email=? WHERE id=?").run(p, ph10(p), e, ctx.user.id); return { msg: "Profile updated" };
   },
+  // Admins change their own password straight away. Everyone else sends a request:
+  // a manager's request is approved by an admin; a worker's by an admin or a manager.
   passwordChange(ctx, d) {
     need(bcrypt.compareSync(String(d.old || ""), ctx.user.pass), "Current password is wrong");
     need(String(d.password || "").length >= 6, "New password must be at least 6 characters");
-    db.prepare("UPDATE users SET pass=? WHERE id=?").run(bcrypt.hashSync(String(d.password), 10), ctx.user.id); return { msg: "Password changed" };
+    need(String(d.password) !== String(d.old), "The new password must be different");
+    const hash = bcrypt.hashSync(String(d.password), 10);
+    if (ctx.role === "Admin") { db.prepare("UPDATE users SET pass=? WHERE id=?").run(hash, ctx.user.id); return { msg: "Password changed" }; }
+    db.prepare("UPDATE pwreq SET status='Cancelled', at=? WHERE u=? AND status='Pending'").run(now(), ctx.user.id);
+    insert("pwreq", "PW", { co: ctx.co.id, u: ctx.user.id, hash, status: "Pending", t: now() });
+    return { msg: ctx.role === "Sales Manager" ? "Request sent – an admin must approve your new password" : "Request sent – your admin or manager must approve your new password" };
+  },
+  pwDecide(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const r = db.prepare("SELECT * FROM pwreq WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id); need(r, "Request not found");
+    need(r.status === "Pending", "This request was already handled");
+    const u = db.prepare("SELECT * FROM users WHERE id=?").get(r.u); need(u && u.active, "This user is no longer active");
+    if (ctx.role === "Sales Manager") need(u.role === "Sales Worker", "Only an admin can approve this", 403);
+    need(u.id !== ctx.user.id, "You can't approve your own request", 403);
+    const st = d.status === "Approved" ? "Approved" : "Rejected";
+    if (st === "Approved") db.prepare("UPDATE users SET pass=? WHERE id=?").run(r.hash, u.id);
+    db.prepare("UPDATE pwreq SET status=?, by_u=?, by_name=?, at=? WHERE id=?").run(st, ctx.user.id, ctx.user.name, now(), r.id);
+    return { msg: st === "Approved" ? `New password approved for ${u.name}` : `Password change rejected for ${u.name}` };
   },
 
   // ---------- Meta lead ads ----------
@@ -407,7 +442,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

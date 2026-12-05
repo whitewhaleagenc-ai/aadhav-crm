@@ -8,16 +8,17 @@
     "setup": "node setup.js",
     "setup:sample": "node setup.js --sample",
     "start": "node server.js",
-    "move-recordings": "node move-recordings.js"
+    "move-recordings": "node move-recordings.js",
+    "clean-data": "node clean-data.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",
     "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^11.7.0",
+    "better-sqlite3": "^13.2.0",
     "express": "^4.21.2",
     "multer": "^2.0.2"
   }

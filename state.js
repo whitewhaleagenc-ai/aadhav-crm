@@ -53,6 +53,14 @@ function leadRows(coId, workerId) {
   }));
 }
 
+// Password change requests: admins see all, managers see workers' (and their own), others only their own
+function pwReqs(coId, ctx) {
+  const rows = db.prepare(`SELECT p.id, p.u, p.status, p.t, p.at, p.by_name, u.name, u.role FROM pwreq p JOIN users u ON u.id=p.u
+    WHERE p.co=? AND p.status<>'Cancelled' ORDER BY p.t DESC LIMIT 200`).all(coId);
+  const r = ctx && ctx.role, me = ctx && ctx.user && ctx.user.id;
+  return rows.filter(x => r === "Admin" || x.u === me || (r === "Sales Manager" && x.role === "Sales Worker"))
+    .map(x => ({ id: x.id, u: x.u, name: x.name, role: x.role, status: x.status, t: x.t, at: x.at, byName: x.by_name }));
+}
 function dataFor(coId, ctx, opts = {}) {
   const c = company(coId);
   const since = Date.now() - 70 * DAY;
@@ -72,7 +80,7 @@ function dataFor(coId, ctx, opts = {}) {
   const m = J(c.meta, {});
   const meta = { connected: !!m.connected, page: m.page || "", ig: m.ig || "", ad: m.ad || "", pageId: m.pageId || "", since: m.since || "", last: m.last || null, hasToken: !!m.token };
   return {
-    users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta,
+    users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
     storage: require("./storage").label(),
   };
@@ -88,7 +96,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },
