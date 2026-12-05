@@ -115,6 +115,7 @@ let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recP
 
 /* ---------- helpers ---------- */
 const me = () => S && S.users.find(u => u.id === S.me) || {};
+const isAdmin = () => me().role === "Admin";
 const U = id => (S && S.users.find(u => u.id === id)) || { name: "—" };
 const L = id => S && S.leads.find(l => l.id === id);
 const LIM = () => !!(ST && ST.brands && ST.brands[ST.co] && !ST.brands[ST.co].main);
@@ -160,7 +161,7 @@ async function req(path, body) {
 }
 function applyState(st) { if (!st) return; ST = st; S = st.S; }
 async function load(quiet) {
-  try { applyState(await req("/api/state")); if (!quiet || !typing()) render(); }
+  try { applyState(await req("/api/state")); if (!quiet || !typing()) render(); if (deepLead) { const d = deepLead; deepLead = null; callLead(d); } }
   catch (e) { if (!quiet) toast(e.message); }
 }
 async function act(type, data = {}, o = {}) {
@@ -185,13 +186,11 @@ async function doLogin() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.token) throw new Error(j.error || "Login failed");
     const st = j.state, u = st && st.S.users.find(x => x.id === st.S.me);
-    if (!u || u.role !== "Sales Worker") {
-      await fetch(b + "/api/logout", { method: "POST", headers: { "Authorization": "Bearer " + j.token, "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
-      throw new Error("This app is for sales workers. Admins and managers please use the website.");
-    }
+    if (!u) throw new Error("Login failed");
     cfg = { server: b, token: j.token, demo: false }; store.set("cfg", cfg); applyState(st); loginMsg = ""; tab = "today";
     if (NATIVE) try { Android.askPermissions(); } catch (e) {}
     render(); toast("Welcome, " + u.name.split(" ")[0]);
+    if (deepLead) { const d = deepLead; deepLead = null; callLead(d); }
   } catch (e) { err(e.message === "Failed to fetch" ? "Can't reach the server – check the address and your internet" : e.message); }
   finally { const g = $("lgo"); if (g) g.disabled = false; }
 }
@@ -243,7 +242,8 @@ function todayView() {
   const talk = calls.reduce((a, c) => a + (c.dur || 0), 0), nw = myLeads().filter(l => l.status === "New").length, fu = followUps();
   let att = "";
   if (!LIM()) {
-    if (!ci) att = `<div class="card attcard"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Tap the switch to check in. Late after ${esc(S.settings.late)}.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in</button></div>`;
+    if (isAdmin()) att = "";
+    else if (!ci) att = `<div class="card attcard"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Tap the switch to check in. Late after ${esc(S.settings.late)}.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in</button></div>`;
     else if (!on) att = `<div class="card attcard"><div class="between"><div><h2>Checked out</h2><div class="mute small">Out since ${hm(lp.t)} · first check-in ${hm(ci.t)}. Tap the switch to check in again.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in again</button><div class="mute small" style="margin-top:8px">Your admin and manager see each switch.</div></div>`;
     else att = `<div class="card attcard"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">${punchesToday().length > 1 ? `On since ${hm(lp.t)} · first check-in ${hm(ci.t)}` : `Checked in at ${hm(ci.t)}`}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="sw on" role="switch" aria-checked="true" data-a="checkout"><span class="knob"></span>ON · Checked in</button>
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
@@ -331,15 +331,15 @@ function render() {
   const app = $("app");
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
-  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : resultSheet()) : "");
-  if (sheet && sheet.type !== "logout" && sheet.type !== "calls") syncFollow();
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : resultSheet()) : "");
+  if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
   dutyFx();
 }
 /* Glow when checked in, dim when checked out (with a short animation on each switch) */
 let dutyPrev;
 function dutyFx() {
-  const track = !!(S && me() && !LIM());
+  const track = !!(S && me() && !LIM() && !isAdmin());
   const on = track ? onDuty() : null, started = track && !!checkin();
   document.body.classList.toggle("onduty", !!track && on);
   document.body.classList.toggle("offduty", !!track && !on);
@@ -355,7 +355,7 @@ function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.dis
 /* ---------- calls ---------- */
 async function startCall(id) {
   const l = L(id); if (!l) return;
-  if (!LIM()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
+  if (!LIM() && !isAdmin()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
   if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
   pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null;
   sheet = { type: "call", lead: l.id, dur: 0, durSrc: "Enter the call length" }; render();
@@ -430,6 +430,9 @@ document.addEventListener("click", async e => {
     case "break": return act("breakStart", { key: id });
     case "breakend": return act("breakEnd");
     case "update": sheet = { type: "update", lead: id }; return render();
+    case "reqcall": { clearInterval(reqTimer); const q = sheet && sheet.req; sheet = null; if (q) callLead(q.lead); return; }
+    case "reqcancel": clearInterval(reqTimer); sheet = null; return render();
+    case "attachto": { const rec = sheet.rec; sheet = null; render(); return uploadRec(id, rec); }
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
     case "savecall": return saveCall();
     case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = !CLOSED.includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
@@ -459,6 +462,60 @@ function logoutSheet() {
    <label for="lonote" style="margin-top:12px">Reason (optional)</label><textarea id="lonote" rows="2" maxlength="200" placeholder="Why are you logging out?"></textarea>
    <div class="row" style="margin-top:14px"><button class="warn" style="flex:2" data-a="dologout">Log out</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;
 }
+/* ---------- "Call" pressed on the website → this app dials, records and uploads ---------- */
+let reqBusy = false, reqSeen = store.get("reqSeen", ""), reqTimer = null, deepLead = null;
+function callReqSheet() {
+  const q = sheet.req, l = L(q.lead) || { name: q.name, phone: q.phone };
+  return `<div class="sheet"><div><div class="handle"></div><h2>📞 Call from the website</h2>
+   <p style="margin:6px 0 2px;font-size:20px;font-weight:700">${esc(l.name)}</p><p class="mute" style="margin:0 0 12px">${esc(l.phone)}</p>
+   <p class="mute small" id="reqcd">Calling in ${sheet.left}…</p>
+   <div class="row" style="margin-top:10px"><button class="pri" style="flex:2" data-a="reqcall">Call now</button><button class="ghost" data-a="reqcancel">Cancel</button></div></div></div>`;
+}
+function showCallReq(q) {
+  reqSeen = q.id; store.set("reqSeen", q.id);
+  if (!cfg.demo) fetch(base() + "/api/act", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "callReqDone", id: q.id }) }).catch(() => {});
+  openLead = null; sheet = { type: "callreq", req: q, left: 3 }; render();
+  try { if (NATIVE && navigator.vibrate) navigator.vibrate([80, 60, 80]); } catch (e) {}
+  clearInterval(reqTimer);
+  reqTimer = setInterval(() => {
+    if (!sheet || sheet.type !== "callreq") return clearInterval(reqTimer);
+    sheet.left--; const c = $("reqcd"); if (c) c.textContent = `Calling in ${sheet.left}…`;
+    if (sheet.left <= 0) { clearInterval(reqTimer); const id = sheet.req.lead; sheet = null; callLead(id); }
+  }, 1000);
+}
+async function callLead(id) {      // make sure the lead is in this phone's list, then call
+  if (!L(id)) await load(true);
+  if (!L(id)) { render(); return toast("This lead isn't in your list – ask your admin to assign it to you"); }
+  return startCall(id);
+}
+async function pollCallReq() {
+  if (!S || cfg.demo || !visible || reqBusy || (sheet && sheet.type === "call") || pend) return;
+  reqBusy = true;
+  try {
+    const r = await fetch(base() + "/api/callreq", { headers: { "Authorization": "Bearer " + cfg.token } });
+    const j = await r.json().catch(() => ({}));
+    if (j.req && j.req.id !== reqSeen) showCallReq(j.req);
+  } catch (e) {} finally { reqBusy = false; }
+}
+setInterval(pollCallReq, 4000);
+// Website opened on this same phone: aadhavcrm://call?lead=L12 opens the app and starts the call
+window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log in first, then the call will start"); return; } openLead = null; sheet = null; callLead(id); };
+/* ---------- A recording shared to the app (e.g. from Google Phone → Share → Aadhav CRM) ---------- */
+function attachSheet() {
+  const cs = sheet.calls;
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Attach this recording</h2><p class="mute small" style="margin:2px 0 10px">${esc(sheet.rec.name)} · ${(sheet.rec.size / 1048576).toFixed(1)} MB</p>
+   ${cs.length ? cs.map(c => `<div class="note between" data-a="attachto" data-id="${esc(c.id)}" role="button"><span><b>${esc((L(c.lead) || { name: "—" }).name)}</b><br><small>${dmy(c.t)} ${hm(c.t)} · ${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small gold">Attach ›</span></div>`).join("") : '<p class="mute">No calls without a recording in the last 2 days.</p>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Cancel</button></div></div>`;
+}
+window.onSharedAudio = j => {
+  if (!j) return toast("Couldn't read that file");
+  const rec = Object.assign(JSON.parse(j), { auto: false });
+  if (!S) return toast("Log in first, then share the recording again");
+  if (sheet && sheet.type === "call") { recPick = rec; const b = $("recbox"); if (b) b.innerHTML = recBox(); return toast("Recording attached – tap Save"); }
+  const since = Date.now() - 2 * 864e5;
+  const calls = (S.calls || []).filter(c => c.worker === S.me && !c.rec && c.t >= since).sort((a, b) => b.t - a.t).slice(0, 12);
+  openLead = null; sheet = { type: "attach", rec, calls }; render();
+};
 function goBack() { if (sheet) { sheet = null; render(); return true; } if (openLead) { openLead = null; render(); return true; } if (S && tab !== "today") { tab = "today"; render(); return true; } return false; }
 window.onBack = () => goBack();
 ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
