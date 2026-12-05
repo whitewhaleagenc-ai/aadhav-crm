@@ -311,7 +311,7 @@ function historyView(me,id){const l=L(id),cs=S.calls.filter(c=>c.lead===id).sort
  <table style="margin-top:12px"><tbody><tr><td class="mute">Phone</td><td>${esc(l.phone)}</td></tr><tr><td class="mute">Email</td><td>${l.email?`<a href="mailto:${esc(l.email)}" style="color:var(--blue)">${esc(l.email)}</a>`:"—"} <button class="ghost" style="min-height:30px;padding:2px 10px;font-size:12.5px" data-a="editemail" data-id="${l.id}">Edit</button></td></tr>
  ${l.answers?l.answers.map(x=>`<tr><td class="mute">${esc(x.q)}</td><td>${esc(x.a)} <span class="mute" style="font-size:12px">(ad form)</span></td></tr>`).join(""):""}<tr><td class="mute">Assigned to</td><td>${esc(U(l.assigned).name)}</td></tr><tr><td class="mute">Next follow-up</td><td class="${l.follow&&l.follow<Date.now()?"red":""}">${l.follow?fmtDT(l.follow):"—"}</td></tr>
  <tr><td class="mute">Total calls</td><td>${cs.length} · ${dur(cs.reduce((a,c)=>a+c.dur,0))} talk</td></tr></tbody></table>
- ${LIM()?`<button class="pri" style="margin-top:12px" data-upd="${l.id}">Update lead</button>`:""}${me.role==="Sales Worker"&&!LIM()?`<button class="pri" style="margin-top:12px" data-call="${l.id}">Call ${esc(l.name.split(" ")[0])}</button>`:""}
+ ${LIM()?`<button class="pri" style="margin-top:12px" data-upd="${l.id}">Update lead</button>`:""}${!guest&&!LIM()?`<button class="pri" style="margin-top:12px" data-call="${l.id}">📞 Call ${esc(l.name.split(" ")[0])}</button>`:""}${canEdit()?` <button class="ghost" style="margin-top:12px" data-x="ledit" data-id="${l.id}">✏️ Edit lead</button>`:""}
  ${canDel("lead")?`<div style="margin-top:12px">${delB("lead",l.id,l.name).replace(">🗑<",">🗑 Delete lead<")}</div>`:""}<h3 style="margin-top:18px">Add a note</h3><textarea id="hnote" rows="3" placeholder="Customer discussion, feedback or update" style="margin-top:8px"></textarea><p id="hnerr" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-a="addnote" data-id="${l.id}">Save note</button></div>
  <div class="card"><h2 style="margin-bottom:8px">Call history and notes</h2><ul class="feed">${items.map(x=>x.k==="call"?`<li><div class="row"><b>Call</b> ${stPill(x.c.status)}<span class="sp"></span><span class="mute" style="font-size:12.5px">${fmtDT(x.t)} · ${esc(U(x.c.worker).name)}</span>${delB("call",x.c.id,"Call · "+fmtDT(x.t))}</div><div style="margin-top:6px">${player(x.c)}</div></li>`
   :`<li><div class="row"><b>Note</b><span class="sp"></span><span class="mute" style="font-size:12.5px">${fmtDT(x.t)} · ${esc(U(x.n.by).name)}</span>${x.n.n?delB("note",x.n.n,x.n.text.slice(0,60)):""}</div><div style="margin-top:4px">${esc(x.n.text)}</div></li>`).join("")||'<li class="mute">No calls or notes yet</li>'}</ul></div></div>`}
@@ -773,7 +773,7 @@ function newLeadsCard(me){const ls=newLeads(me).slice(0,6),can=me.role==="Admin"
  return `<div class="card scroll" style="margin-top:18px"><div class="row" style="margin-bottom:8px"><h2>New leads <span class="mute" style="font-weight:400;font-size:14px">(${newLeads(me).length} not called yet)</span></h2><span class="sp"></span>${can&&!guest?'<button class="pri" data-a="addlead">+ Add lead</button>':""}<a href="#new-leads" style="color:var(--blue);font-weight:600">See all</a></div>
  <table class="stack"><thead><tr><th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Received</th>${can?"<th>Assigned to</th>":""}<th></th></tr></thead><tbody>
  ${ls.map(l=>`<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td style="white-space:nowrap">${fmtDT(l.created)}</td>${can?`<td><select data-assign="${l.id}" ${guest?"disabled":""}>${workers().map(w=>`<option value="${w.id}" ${l.assigned===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></td>`:""}
- <td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:me.role==="Sales Worker"?`<button class="pri" data-call="${l.id}">Call</button> `:""}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a></td></tr>`).join("")||'<tr><td colspan="7" class="mute">No new leads right now</td></tr>'}</tbody></table></div>`}
+ <td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> `:""}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a></td></tr>`).join("")||'<tr><td colspan="7" class="mute">No new leads right now</td></tr>'}</tbody></table></div>`}
 VIEWS.dashboard=me=>{if(LIM())return leadDash(me);if(me.role==="Sales Worker")return workerDash(me);
  return `${pwBanner(me)}${me.role!=="Admin"&&me.role!=="Guest"&&me.id!=="guest"?checkCard(me):""}${kpis(me)}${newLeadsCard(me)}<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:18px">${weekChart()}<div class="card"><div class="row" style="margin-bottom:6px"><h2>Latest worker updates</h2><span class="sp"></span><a href="#calls" style="color:var(--blue);font-weight:600">All calls</a></div>${feed(5)}</div></div><div style="margin-top:18px"><h2 style="margin:6px 0 12px">Team right now <span class="mute" style="font-weight:400;font-size:13px">– tap a person for details</span></h2>${teamCards()}</div>`};
 function leadDash(me){const ls=scope(me),now=Date.now(),t0=day0(now),t1=t0+86400000,lp=leadsPage(me);
@@ -801,15 +801,15 @@ function leadsTable(me){
  <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">To</span><input id="lto" type="date" value="${esc(F.to||"")}"></label>
  ${[["today","Today"],["week","This week"],["month","This month"],["all","All dates"]].map(([k,t])=>`<button class="ghost" data-x="lq" data-k="${k}">${t}</button>`).join("")}
  <span class="mute">${ls.length} lead${ls.length===1?"":"s"}</span></div>
- <div class="card scroll"><table class="stack"><thead><tr><th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Status</th><th>Next follow-up</th><th>Last note</th>${canAssign?"<th>Assigned to</th>":""}<th></th></tr></thead><tbody>
- ${ls.map(l=>`<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td>${stPill(l.status)}</td><td>${fuCell(l)}</td><td class="note">${noteCell(l)}</td>
+ ${canAssign?bulkBar(ls):""}<div class="card scroll"><table class="stack"><thead><tr>${canAssign?selAllTh(ls):""}<th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Status</th><th>Next follow-up</th><th>Last note</th>${canAssign?"<th>Assigned to</th>":""}<th></th></tr></thead><tbody>
+ ${ls.map(l=>`<tr class="${SEL.has(l.id)?"selrow":""}">${canAssign?selTd(l):""}<td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td>${stPill(l.status)}</td><td>${fuCell(l)}</td><td class="note">${noteCell(l)}</td>
  ${canAssign?`<td><select data-assign="${l.id}">${workers().map(w=>`<option value="${w.id}" ${l.assigned===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></td>`:""}
- <td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:me.role==="Sales Worker"?`<button class="pri" data-call="${l.id}">Call</button> `:""}${me.role==="Guest"||guest?"":`<a class="ghost" href="#history-${l.id}" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;border:1.5px solid light-dark(#cbbff7,#4b4270);color:var(--blue);font-weight:600;text-decoration:none">History</a>`}${delB("lead",l.id,l.name)}</td></tr>`).join("")||`<tr><td colspan="9" class="mute">No leads match these filters</td></tr>`}
+ <td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> `:""}${editB(l)}${me.role==="Guest"||guest?"":`<a class="ghost" href="#history-${l.id}" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;border:1.5px solid light-dark(#cbbff7,#4b4270);color:var(--blue);font-weight:600;text-decoration:none">History</a>`}${delB("lead",l.id,l.name)}</td></tr>`).join("")||`<tr><td colspan="10" class="mute">No leads match these filters</td></tr>`}
  </tbody></table></div>`;
 }
-VIEWS["new-leads"]=me=>{const ls=newLeads(me),can=me.role!=="Sales Worker"&&!guest;return `<div class="row" style="justify-content:space-between;margin:0 0 14px"><p class="mute" style="margin:0">Fresh leads from WhatsApp, Facebook, Instagram and manual entry that nobody has called yet.</p>${can?'<button class="pri" data-a="addlead">+ Add lead</button>':""}</div><div class="card scroll"><table class="stack"><thead><tr><th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Received</th><th>Note</th>${can?"<th>Assigned to</th>":""}<th></th></tr></thead><tbody>
- ${ls.map(l=>`<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td style="white-space:nowrap">${fmtDT(l.created)}</td><td class="note">${noteCell(l)}</td>
- ${can?`<td><select data-assign="${l.id}">${workers().map(w=>`<option value="${w.id}" ${l.assigned===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></td>`:""}<td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:!can&&!guest?`<button class="pri" data-call="${l.id}">Call</button> `:""}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("lead",l.id,l.name)}</td></tr>`).join("")||'<tr><td colspan="8" class="mute">No new leads right now</td></tr>'}</tbody></table></div>`};
+VIEWS["new-leads"]=me=>{const ls=newLeads(me),can=me.role!=="Sales Worker"&&!guest;return `<div class="row" style="justify-content:space-between;margin:0 0 14px"><p class="mute" style="margin:0">Fresh leads from WhatsApp, Facebook, Instagram and manual entry that nobody has called yet.</p>${can?'<button class="pri" data-a="addlead">+ Add lead</button>':""}</div>${can?bulkBar(ls):""}<div class="card scroll"><table class="stack"><thead><tr>${can?selAllTh(ls):""}<th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Received</th><th>Note</th>${can?"<th>Assigned to</th>":""}<th></th></tr></thead><tbody>
+ ${ls.map(l=>`<tr class="${SEL.has(l.id)?"selrow":""}">${can?selTd(l):""}<td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td style="white-space:nowrap">${fmtDT(l.created)}</td><td class="note">${noteCell(l)}</td>
+ ${can?`<td><select data-assign="${l.id}">${workers().map(w=>`<option value="${w.id}" ${l.assigned===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></td>`:""}<td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> `:!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> `:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("lead",l.id,l.name)}</td></tr>`).join("")||'<tr><td colspan="9" class="mute">No new leads right now</td></tr>'}</tbody></table></div>`};
 
 /* ---------- Follow-ups page (same for Aadhav and connected companies) ---------- */
 function fuList(me){const now=Date.now(),t1=day0(now)+86400000;let ls=scope(me).filter(l=>l.follow);
@@ -826,7 +826,7 @@ VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["
  <button class="ghost" data-x="csv" data-kind="followups">⬇ CSV</button></div>
  <div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Lead</th><th>Phone</th><th>Email</th><th>Status</th>${wk?"":"<th>Worker</th>"}<th>Last note</th><th></th></tr></thead><tbody>
  ${list.map(l=>`<tr><td class="${l.follow<Date.now()?"red":""}" style="white-space:nowrap"><b>${fmtDT(l.follow)}</b>${l.follow<Date.now()?"<br>overdue":""}</td><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${stPill(l.status)}</td>${wk?"":`<td>${esc(U(l.assigned).name)}</td>`}<td class="note">${noteCell(l)}</td>
- <td style="white-space:nowrap">${wk&&!LIM()?`<button class="pri" data-call="${l.id}">Call</button> `:guest?"":`<button class="pri" data-upd="${l.id}">Update</button> `}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="8" class="mute">No follow-ups here</td></tr>`}</tbody></table></div>`};
+ <td style="white-space:nowrap">${!LIM()&&!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> `:""}${!wk&&!guest?`<button class="${LIM()?"pri":"ghost"}" data-upd="${l.id}">Update</button> `:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="8" class="mute">No follow-ups here</td></tr>`}</tbody></table></div>`};
 
 /* ---------- Calls page filters (used by dashboard links) ---------- */
 VIEWS.calls=me=>{let list=[...S.calls];const d=CF.day==="today"?ymd(new Date()):CF.day;
@@ -1038,6 +1038,63 @@ function dutyFx(){let track=false,on=false,started=false;
  if(track&&dutyPrev!==undefined&&dutyPrev!==on&&(on||started)){const d=document.createElement("div");d.className="fx "+(on?"in":"out");d.innerHTML=`<b>${on?"✓ Checked in":"Checked out"}</b>`;document.body.appendChild(d);setTimeout(()=>d.remove(),2000)}
  dutyPrev=track?on:undefined}
 new MutationObserver(dutyFx).observe(document.getElementById("root"),{childList:true});
+/* ---------- v4: Edit leads, select many + assign, Call from the website via the phone app ---------- */
+(()=>{const st=document.createElement("style");st.textContent=`.selbox{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--blue);cursor:pointer}
+th.selc,td.selc{width:34px;padding-right:0}tr.selrow td{background:light-dark(#eef2ff,#1d2442)}
+.bulkbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:16px;background:light-dark(#eef2ff,#1d2442);border:1.5px solid light-dark(#c9d3ff,#3a4580)}
+.bulkbar select{width:auto;min-height:40px}.editb{min-height:34px;min-width:38px;padding:2px 8px;margin-left:6px;font-size:15px}
+.callsteps{margin:10px 0 0;padding-left:20px;color:var(--mute);font-size:13.5px;line-height:1.6}`;document.head.appendChild(st)})();
+const canEdit=()=>{if(guest||!S||!S.me)return false;const r=U(S.me).role;return r==="Admin"||r==="Sales Manager"};
+function editB(l){return canEdit()?`<button class="ghost editb" data-x="ledit" data-id="${esc(l.id)}" title="Edit lead" aria-label="Edit lead">✏️</button>`:""}
+
+/* ---------- Edit lead ---------- */
+function leditModal(id){const l=L(id);if(!l||!l.id)return;const p=String(l.phone||"").replace(/\D/g,"").slice(-10);
+ const h=(fid,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${fid}">${lab}</label>${inner}</div>`;
+ modal(`<h2>Edit lead</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">${esc(l.id)} · added ${fmtDT(l.created)}. Changes are saved in the lead's history.</p>
+ <div class="row">${h("en",'Name <span class="req">*</span>',`<input id="en" value="${esc(l.name)}">`)}${h("ep",'Mobile number <span class="req">*</span>',`<div class="row" style="flex-wrap:nowrap;gap:6px"><span style="font-weight:700;padding:0 4px">+91</span><input id="ep" inputmode="numeric" maxlength="10" value="${esc(p)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)"></div>`)}</div>
+ <div class="row">${h("ee","Email",`<input id="ee" type="email" value="${esc(l.email||"")}" placeholder="name@example.com">`)}${h("ec","City",`<input id="ec" value="${esc(l.city&&l.city!=="—"?l.city:"")}">`)}</div>
+ <label for="es">Source</label><select id="es">${[...new Set([l.source,...SOURCES].filter(Boolean))].map(x=>`<option ${x===l.source?"selected":""}>${esc(x)}</option>`).join("")}</select>
+ <p id="eerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-x="leditsave" data-id="${esc(l.id)}">Save changes</button><button class="ghost" data-a="close">Cancel</button></div>`)}
+async function leditSave(id){const v=k=>{const e=document.getElementById(k);return e?e.value.trim():""},p=v("ep");
+ const er=m=>{const e=document.getElementById("eerr");if(e)e.textContent=m};
+ if(!v("en"))return er("Enter a name");if(!/^[6-9]\d{9}$/.test(p))return er("Enter a valid 10-digit mobile number (starting with 6, 7, 8 or 9)");
+ await api("leadEdit",{id,name:v("en"),phone:"+91 "+p,email:v("ee"),city:v("ec"),source:v("es")},{err:er})}
+
+/* ---------- Select many leads and assign ---------- */
+const SEL=new Set();let selView="";
+function selTd(l){return `<td class="selc"><input type="checkbox" class="selbox" data-sel="${esc(l.id)}" ${SEL.has(l.id)?"checked":""} aria-label="Select ${esc(l.name)}"></td>`}
+function selAllTh(ls){const all=ls.length&&ls.every(l=>SEL.has(l.id));return `<th class="selc"><input type="checkbox" class="selbox" data-selall="1" ${all?"checked":""} title="Select all ${ls.length} shown" aria-label="Select all"></th>`}
+let SELVIS=[];
+function bulkBar(ls){SELVIS=ls.map(l=>l.id);if(selView!==view){SEL.clear();selView=view}
+ if(!SEL.size)return `<p class="mute" style="margin:0 0 10px;font-size:13px">Tick leads (or the top box to select all ${ls.length} shown) to move them to one person.</p>`;
+ return `<div class="bulkbar"><b>${SEL.size} lead${SEL.size===1?"":"s"} selected</b><span class="mute">Move to</span><select id="bulkto"><option value="">Choose a person…</option>${workers().map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
+ <button class="pri" data-x="bulkgo">Move</button>${SEL.size<ls.length?`<button class="ghost" data-x="selallv">Select all ${ls.length}</button>`:""}<button class="ghost" data-x="selclear">Clear</button></div>`}
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.dataset&&t.dataset.sel){t.checked?SEL.add(t.dataset.sel):SEL.delete(t.dataset.sel);return render()}
+ if(t.dataset&&t.dataset.selall){if(t.checked)SELVIS.forEach(id=>SEL.add(id));else SELVIS.forEach(id=>SEL.delete(id));return render()}});
+
+/* ---------- Call from the website → phone app dials, records, uploads ---------- */
+const onAndroid=/Android/i.test(navigator.userAgent);
+let callBypass=false;
+async function webCall(id){const l=L(id);if(!l)return;
+ if(onAndroid){location.href=`intent://call?lead=${encodeURIComponent(id)}#Intent;scheme=aadhavcrm;package=com.whitewhale.aadhavcrm;S.browser_fallback_url=${encodeURIComponent("tel:"+String(l.phone).replace(/[^\d+]/g,""))};end`;return}
+ const r=await api("callRequest",{lead:id},{silent:true,noRender:true});if(!r)return;const me=U(S.me);
+ modal(`<h2>📱 Calling on your phone</h2><p style="margin:4px 0"><b>${esc(l.name)}</b> · ${esc(l.phone)}</p>
+ <p class="mute" style="margin:8px 0 0">The Aadhav CRM app on your phone will start this call in a few seconds. It records the call and uploads it here when you save.</p>
+ <ol class="callsteps"><li>Open the <b>Aadhav CRM app</b> on your phone (logged in as <b>${esc(me.name)}</b>).</li><li>Keep the app open – the call starts by itself.</li><li>After the call, choose the result and write the note in the app.</li></ol>
+ <p class="mute" style="font-size:12.5px;margin-top:8px">The request expires after 3 minutes.</p>
+ <div class="row" style="margin-top:12px"><button class="ghost" data-a="close">Close</button>${me.role==="Sales Worker"?`<button class="ghost" data-x="callnoapp" data-id="${esc(id)}">Call without the app (no recording)</button>`:""}</div>`)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-call],[data-x]");if(!b)return;const d=b.dataset;
+ if(d.call&&!d.x){if(callBypass){callBypass=false;return}e.stopPropagation();e.preventDefault();return webCall(d.call)}
+ switch(d.x){
+  case "ledit":e.stopPropagation();return leditModal(d.id);
+  case "leditsave":e.stopPropagation();return leditSave(d.id);
+  case "selclear":e.stopPropagation();SEL.clear();return render();
+  case "selallv":e.stopPropagation();SELVIS.forEach(id=>SEL.add(id));return render();
+  case "bulkgo":{e.stopPropagation();const to=(document.getElementById("bulkto")||{}).value;if(!to)return toast("Choose who gets these leads");
+   const ids=[...SEL];return api("bulkAssign",{ids,to}).then(r=>{if(r){SEL.clear();render()}})}
+  case "callnoapp":{e.stopPropagation();close();return startCall(d.id)}
+ }},true);
 }
 </script>
 </body>
