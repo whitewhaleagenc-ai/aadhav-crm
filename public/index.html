@@ -414,10 +414,10 @@ function bulkModal(){bulk=[];modal(`<h2>Upload leads</h2><p class="mute" style="
 function switchCo(co){if(co===CO)return;api("switchCompany",{co},{noRender:true}).then(j=>{if(!j)return;F={q:"",status:"",worker:"",source:""};calUser=null;calMonth=0;view="dashboard";location.hash="dashboard";render()})}
 function switchCompany(co){switchCo(co)}
 function companiesView(){const cos=Object.entries(BRANDS);
- return `<p class="mute" style="margin:0 0 14px">Connected companies work in a leads-only workspace (dashboard, leads, follow-ups, lead history, users). To view the Aadhav main panel they must ask for access. Switch between them from the sidebar or your profile menu.</p>
+ return `<p class="mute" style="margin:0 0 14px">Every new lead added to the main company is also copied to connected companies that have <b>Copy new leads</b> ticked (each company works its own copy). Connected companies work in a leads-only workspace (dashboard, leads, follow-ups, lead history, users). To view the Aadhav main panel they must ask for access. Switch between them from the sidebar or your profile menu.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><div class="card scroll"><h2 style="margin-bottom:8px">Companies</h2><table class="stack"><thead><tr><th>Company</th><th>Admin</th><th>Team</th><th>Leads</th><th></th></tr></thead><tbody>
  ${cos.map(([k,B])=>`<tr><td><div class="row" style="flex-wrap:nowrap">${B.logo?`<img src="${esc(B.logo)}" alt="" style="width:36px;height:36px;border-radius:11px;box-shadow:var(--sm)">`:`<span class="av" style="background:${esc(B.color)};color:#fff">${esc(B.name[0])}</span>`}<div><b>${esc(B.name)}</b>${B.main?'<br><span class="mute" style="font-size:12px">Main company</span>':""}</div></div></td>
-  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.leads??"—"}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':`<button class="pri" data-switch="${esc(k)}">Open</button>`}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.leads??"—"}${!B.main?`<br><label class="row" style="margin:6px 0 0;gap:6px;flex-wrap:nowrap;font-size:12.5px;cursor:pointer" title="Every new lead added to the main company is also added here"><input type="checkbox" data-copyco="${esc(k)}" ${B.copyLeads?"checked":""} style="width:18px;height:18px;min-height:0;margin:0"> Copy new leads</label>`:""}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':`<button class="pri" data-switch="${esc(k)}">Open</button>`}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h2>Add company</h2>
  <label for="cn">Company name</label><input id="cn" placeholder="e.g. Brightpath Realty">
  <label for="clogo">Logo (optional)</label><div class="row" style="flex-wrap:nowrap"><img id="clprev" alt="" style="width:46px;height:46px;border-radius:14px;box-shadow:var(--sm);display:none"><input id="clogo" type="file" accept="image/*"></div>
@@ -435,6 +435,8 @@ function renderGuest(){const me={id:"guest",name:guest.name,role:"Guest"},nav=NA
  root.innerHTML=`<div class="app"><nav><div class="brand"><img src="${BR().logo}" alt=""><div><b>${esc(BR().short||BR().name)}</b><small>Read-only view</small></div></div>${nav.map(([k,t])=>`<a href="#${k}" class="${k===view?"on":""}">${t}</a>`).join("")}<div class="who">${esc(guest.name)}<br><span style="opacity:.7">${esc(guest.coName)}</span></div></nav>
  <main><div class="mbrand"><img src="${BR().logo}" alt=""><b>${esc(BR().name)}</b></div><div class="guestbar"><span>Viewing <b>${esc(BR().name)}</b> · read-only · approved by ${esc(guest.by||"Aadhav")}</span><span class="sp"></span><button class="ghost" data-a="guestback">← Back to ${esc(guest.coName)}</button></div>
  <div class="top"><h1>${nav.find(n=>n[0]===view)[1]}</h1></div>${VIEWS[view](me)}</main></div>`}
+
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.copyco)api("coCopyToggle",{co:t.dataset.copyco,on:t.checked})});
 let newLogo=null,newCol="#0f9b8e";
 const campName=id=>(S.campaigns||[]).find(c=>c.id===id)?.name||"—";
 const metaIcon=src=>src==="Instagram"?'<span aria-hidden="true" style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:5px;background:linear-gradient(45deg,#f9a825,#e1306c,#7b2fbf);color:#fff;font-size:10px;font-weight:700">◎</span>':src==="Facebook"?'<span aria-hidden="true" style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#1877f2;color:#fff;font-size:11px;font-weight:700">f</span>':"";
@@ -647,7 +649,7 @@ document.addEventListener("click",e=>{const pmx=document.getElementById("pmenu")
  case "editemail":return modal(`<h2>Customer email</h2><label for="ee">Email ID</label><input id="ee" type="email" value="${esc(L(d.id).email||"")}"><p id="eerr" class="red" style="min-height:18px"></p><div class="row"><button class="pri" data-a="saveemail" data-id="${esc(d.id)}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`);
  case "saveemail":return api("setEmail",{lead:d.id,email:val("ee")},{err:errTo("eerr")});
  case "applyleave":return api("leaveApply",{type:val("lvt"),from:val("lvf"),to:val("lvto")||val("lvf"),reason:val("lvr")},{err:errTo("lverr")});
- case "saveprofile":return api("profileSave",{phone:val("pph"),email:val("pem")},{err:errTo("perr")});
+ case "saveprofile":return api("profileSave",{phone:val("pph"),email:val("pem"),name:val("pnm")},{err:errTo("perr")});
  case "savepass":{if(val("pnew")!==val("pnew2")){document.getElementById("pperr").textContent="New passwords don't match";return}return api("passwordChange",{old:document.getElementById("pold").value,password:document.getElementById("pnew").value},{err:errTo("pperr")})}
  case "addlead":return modal(leadForm());
  case "savelead":case "saveleadmore":return api("addLead",leadData(),{err:errTo("nerr")}).then(j=>{if(j&&a==="saveleadmore")modal(leadForm())});
@@ -902,7 +904,7 @@ function dupChk(){const o=document.getElementById("ndup");if(!o)return;const p=n
 /* ---------- profile: 10-digit contact + password approval status ---------- */
 function profileView(me){const lock='<span class="mute" style="font-size:12px">🔒 Set by admin</span>',adm=me.role==="Admin",last=myPw()[0];
  return `<div class="card" style="max-width:620px"><div class="member"><span class="av" style="width:64px;height:64px;font-size:24px">${esc(me.name[0])}</span><div><h2 style="font-size:20px">${esc(me.name)}</h2><div class="mute">${esc(me.desig)} · ${esc(me.emp)}</div></div></div>
- <table style="margin-top:14px"><tbody><tr><td class="mute">Full name</td><td>${esc(me.name)}</td><td>${lock}</td></tr><tr><td class="mute">Employee ID</td><td>${esc(me.emp)}</td><td>${lock}</td></tr>
+ <table style="margin-top:14px"><tbody><tr><td class="mute">Full name</td>${adm?`<td colspan="2"><input id="pnm" value="${esc(me.name)}" aria-label="Full name" style="min-height:40px"></td>`:`<td>${esc(me.name)}</td><td>${lock}</td>`}</tr><tr><td class="mute">Employee ID</td><td>${esc(me.emp)}</td><td>${lock}</td></tr>
  <tr><td class="mute">Designation</td><td>${esc(me.desig)}</td><td>${lock}</td></tr><tr><td class="mute">Role</td><td>${esc(me.role)}</td><td>${lock}</td></tr><tr><td class="mute">Joined</td><td>${dmyS(me.joined)}</td><td>${lock}</td></tr></tbody></table>
  <h3 style="margin-top:18px">Contact details <span class="mute" style="font-weight:400;font-size:12.5px">(you can update these)</span></h3>
  <label for="pph">Mobile number</label><input id="pph" value="${esc(me.phone)}"><label for="pem">Email ID</label><input id="pem" type="email" value="${esc(me.email)}">
