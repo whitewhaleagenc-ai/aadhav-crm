@@ -136,7 +136,13 @@ function putRows(table, rows) {
 }
 
 const KIND_NAME = { lead: "Lead", note: "Note", followup: "Follow-up", call: "Call", leave: "Leave request", holiday: "Holiday",
-  campaign: "Lead form", pwreq: "Password request", access: "Access request", logout: "Logout", user: "User" };
+  campaign: "Lead form", pwreq: "Password request", access: "Access request", logout: "Logout", punch: "Check-in / out", user: "User" };
+
+function isOn(uid) {
+  const e = db.prepare("SELECT type FROM events WHERE u=? AND type IN ('checkin','checkout') AND t>=? ORDER BY t DESC, n DESC LIMIT 1").get(uid, todayStart());
+  return !!e && e.type === "checkin";
+}
+function punch(ctx, type) { insert("punches", "P", { co: ctx.co.id, u: ctx.user.id, type, t: now() }); }
 
 const A = {
   // ---------- presence ----------
@@ -158,16 +164,18 @@ const A = {
     const start = Math.min(now(), Math.max(now() - 6 * 3600000, +d.start || now()));
     event(ctx, "idle", { t: start, end: now() }); return { quiet: true };
   },
+  // Check in / out can be switched ON and OFF many times a day. Each switch is shown to the admin
+  // (and, for workers, to the managers) on the "Check-in / out" page.
   checkin(ctx) {
     mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
-    need(!db.prepare("SELECT 1 FROM events WHERE u=? AND type='checkin' AND t>=?").get(ctx.user.id, todayStart()), "Already checked in today");
-    event(ctx, "checkin"); return { msg: "Checked in" };
+    need(!isOn(ctx.user.id), "You are already checked in");
+    event(ctx, "checkin"); punch(ctx, "checkin"); return { msg: "Checked in" };
   },
   checkout(ctx) {
     mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
-    need(db.prepare("SELECT 1 FROM events WHERE u=? AND type='checkin' AND t>=?").get(ctx.user.id, todayStart()), "Check in first");
-    need(!db.prepare("SELECT 1 FROM events WHERE u=? AND type='checkout' AND t>=?").get(ctx.user.id, todayStart()), "Already checked out today");
-    event(ctx, "checkout"); return { msg: "Checked out" };
+    need(isOn(ctx.user.id), "You are not checked in");
+    db.prepare("UPDATE events SET open=0, end_t=? WHERE u=? AND type='break' AND open=1").run(now(), ctx.user.id);
+    event(ctx, "checkout"); punch(ctx, "checkout"); return { msg: "Checked out" };
   },
 
   // ---------- leads ----------
@@ -294,6 +302,13 @@ const A = {
       toBin(ctx, "logout", `${name} · logged out`, { rows: { logouts: [row] } });
       db.prepare("DELETE FROM logouts WHERE id=?").run(x.id); return { msg: "Deleted" };
     }
+    if (k === "punch") {
+      const x = db.prepare("SELECT p.*, u.name, u.role FROM punches p JOIN users u ON u.id=p.u WHERE p.co=? AND p.id=?").get(co, id); need(x, "Not found");
+      need(adm || x.role === "Sales Worker", "Only admin can delete this", 403);
+      const { name, role: _r, ...row } = x;
+      toBin(ctx, "punch", `${name} · ${x.type === "checkin" ? "checked in" : "checked out"}`, { rows: { punches: [row] } });
+      db.prepare("DELETE FROM punches WHERE id=?").run(x.id); return { msg: "Deleted" };
+    }
     if (k === "access") {
       mainOnly(ctx);
       const x = db.prepare("SELECT * FROM access WHERE id=?").get(id); need(x, "Request not found");
@@ -323,6 +338,13 @@ const A = {
     for (const x of rows) db.prepare("UPDATE logouts SET seen_by=?, seen_name=?, seen_at=? WHERE id=?").run(ctx.user.id, ctx.user.name, now(), x.id);
     return { msg: rows.length > 1 ? `${rows.length} marked as seen` : "Marked as seen" };
   },
+  punchSeen(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const rows = db.prepare("SELECT p.id, u.role FROM punches p JOIN users u ON u.id=p.u WHERE p.co=? AND p.seen_at IS NULL" + (d.all ? "" : " AND p.id=?"))
+      .all(...[ctx.co.id, d.all ? null : str(d.id, 40)].filter(x => x !== null)).filter(x => ctx.role === "Admin" || x.role === "Sales Worker");
+    for (const x of rows) db.prepare("UPDATE punches SET seen_by=?, seen_name=?, seen_at=? WHERE id=?").run(ctx.user.id, ctx.user.name, now(), x.id);
+    return { msg: rows.length > 1 ? `${rows.length} marked as seen` : "Marked as seen" };
+  },
   restore(ctx, d) {
     role(ctx, "Admin");
     const x = db.prepare("SELECT * FROM trash WHERE co=? AND id=?").get(ctx.co.id, str(d.id, 40)); need(x, "Not in the recycle bin");
@@ -339,7 +361,7 @@ const A = {
     if (data.rows) {
       if (data.rows.notes) data.rows.notes = data.rows.notes.filter(n => n.lead && (x.kind === "lead" || db.prepare("SELECT 1 FROM leads WHERE id=?").get(n.lead)));
       if (data.rows.calls && x.kind === "call") need(db.prepare("SELECT 1 FROM leads WHERE id=?").get(data.rows.calls[0].lead), "Restore the lead first");
-      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access", "logouts"]) if (data.rows[t]) putRows(t, data.rows[t]);
+      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access", "logouts", "punches"]) if (data.rows[t]) putRows(t, data.rows[t]);
     }
     if (data.set) {
       need(["leads", "users"].includes(data.set.table), "Can't restore this");

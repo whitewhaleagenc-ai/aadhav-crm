@@ -68,6 +68,13 @@ function logoutsFor(coId, ctx) {
     .all(coId, Date.now() - 30 * DAY).filter(x => r === "Admin" || x.role === "Sales Worker")
     .map(x => ({ id: x.id, u: x.u, name: x.name, reason: x.reason || "", t: x.t, seen: !!x.seen_at, seenBy: x.seen_name || "", seenAt: x.seen_at || null }));
 }
+// Check-in / out switches (last 30 days): admin sees managers' and workers', manager sees workers'
+function punchesFor(coId, ctx) {
+  const r = ctx && ctx.role; if (r !== "Admin" && r !== "Sales Manager") return [];
+  return db.prepare(`SELECT p.*, u.name, u.role FROM punches p JOIN users u ON u.id=p.u WHERE p.co=? AND p.t>=? ORDER BY p.t DESC LIMIT 1000`)
+    .all(coId, Date.now() - 30 * DAY).filter(x => x.u !== ctx.user.id && (r === "Admin" || x.role === "Sales Worker"))
+    .map(x => ({ id: x.id, u: x.u, name: x.name, role: x.role, type: x.type, t: x.t, seen: !!x.seen_at, seenBy: x.seen_name || "" }));
+}
 function dataFor(coId, ctx, opts = {}) {
   const c = company(coId);
   const since = Date.now() - 70 * DAY;
@@ -89,6 +96,7 @@ function dataFor(coId, ctx, opts = {}) {
   return {
     users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
     logouts: opts.workerId ? [] : logoutsFor(coId, ctx),
+    punches: opts.workerId ? [] : punchesFor(coId, ctx),
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
@@ -106,7 +114,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.punches = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },
