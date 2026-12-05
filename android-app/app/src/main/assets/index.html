@@ -47,6 +47,12 @@ main{padding:16px 16px 96px}
 .av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--navy2);color:var(--gold2);font-weight:700;flex:none}
 .lead .x{flex:1;min-width:0}.lead .x b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lead .x span{font-size:12.5px;color:var(--mute)}
+.lead .x .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}.lead .x .ln .chip{font-size:10.5px;padding:2px 7px}.lead .x .nt{color:var(--ink);font-style:italic}
+.sw{display:flex;align-items:center;gap:12px;width:100%;justify-content:flex-start;margin-top:14px;padding:8px 14px 8px 8px;border-radius:30px;min-height:56px}
+.sw .knob{width:62px;height:34px;border-radius:20px;background:#d9d4c6;position:relative;flex:none;transition:background .2s}
+.sw .knob::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
+.sw.on .knob{background:#1e8a5a}.sw.on .knob::after{left:32px}
+.stat{cursor:pointer}.req{color:var(--red)}
 .callbtn{width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
 .callbtn svg{width:20px;height:20px}
 .chip{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#e8eefb;color:var(--navy2);white-space:nowrap}
@@ -104,7 +110,11 @@ const LIM = () => !!(ST && ST.brands && ST.brands[ST.co] && !ST.brands[ST.co].ma
 const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const isToday = t => t >= today0() && t < today0() + 864e5;
 const hm = t => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-const dmy = t => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const pad2 = n => String(n).padStart(2, "0");
+const dmy = t => { const d = new Date(t); return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`; };
+const dmyS = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s || "—"); };
+const CLOSED = ["Converted", "Not interested"];
+const lastNote = l => { const n = (l.notes || [])[(l.notes || []).length - 1]; return n ? n.text : ""; };
 const when = t => isToday(t) ? "Today " + hm(t) : (isToday(t - 864e5) ? "Tomorrow " + hm(t) : dmy(t) + ", " + hm(t));
 const dur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const ini = n => String(n || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
@@ -210,21 +220,23 @@ function topBar(title, sub, back) {
   return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
 }
 function leadRow(l, extra) {
-  return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span>${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span></div>${chip(l.status)}<button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
+  const n = lastNote(l);
+  return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span class="ln">${chip(l.status)} ${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span>
+   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
 }
 function todayView() {
   const u = me(), ci = checkin(), co = checkout(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
   const talk = calls.reduce((a, c) => a + (c.dur || 0), 0), nw = myLeads().filter(l => l.status === "New").length, fu = followUps();
   let att = "";
   if (!LIM()) {
-    if (!ci) att = `<div class="card"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Check in to start your day. Late after ${esc(S.settings.late)}.</div></div></div><button class="pri wide" style="margin-top:14px" data-a="checkin">Check in now</button></div>`;
+    if (!ci) att = `<div class="card"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Tap the switch to check in. Late after ${esc(S.settings.late)}.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in</button></div>`;
     else if (co) att = `<div class="card"><h2>Day finished</h2><div class="mute small">Checked in ${hm(ci.t)} · checked out ${hm(co.t)}</div></div>`;
-    else att = `<div class="card"><div class="between"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">Checked in at ${hm(ci.t)}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="ghost" style="flex:none" data-a="checkout">Check out</button></div>
+    else att = `<div class="card"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">Checked in at ${hm(ci.t)}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="sw on" role="switch" aria-checked="true" data-a="checkout"><span class="knob"></span>ON · Checked in</button>
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
   }
   const next = fu.slice(0, 4);
   return topBar("Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
-   <div class="stats"><div class="stat"><b>${calls.length}</b><span>Calls of ${tgt}</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time</span></div><div class="stat"><b>${nw}</b><span>New leads</span></div></div>
+   <div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>
    <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
    ${nw ? `<div class="card"><div class="between"><h2>New leads to call</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="newleads">All</button></div>${myLeads().filter(l => l.status === "New").slice(0, 4).map(l => leadRow(l)).join("")}</div>` : ""}</main>`;
@@ -254,8 +266,8 @@ function meView() {
     <label for="lvt">Type</label><select id="lvt">${LEAVE_TYPES.map(t => `<option>${t}</option>`).join("")}</select>
     <div class="row"><div><label for="lvf">From</label><input id="lvf" type="date" value="${ymd(Date.now() + 864e5)}"></div><div><label for="lvto">To</label><input id="lvto" type="date" value="${ymd(Date.now() + 864e5)}"></div></div>
     <label for="lvr">Reason</label><input id="lvr" placeholder="Short reason"><p class="err" id="lverr"></p><button class="pri wide" data-a="leave">Apply for leave</button>
-    ${lv.length ? `<div class="secttl" style="margin-top:16px">My requests</div>${lv.map(l => `<div class="note"><div class="between"><b>${esc(l.type)}</b>${chip(l.status === "Approved" ? "Converted" : l.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(l.status) + "<")}</div><small>${esc(l.from)}${l.to !== l.from ? " → " + esc(l.to) : ""} · ${esc(l.reason || "")}${l.remark ? " · " + esc(l.remark) : ""}</small></div>`).join("")}` : ""}</div>`}
-   <div class="card"><h2>Change password</h2><label for="pold">Current password</label><input id="pold" type="password"><label for="pnew">New password</label><input id="pnew" type="password"><p class="err" id="pperr"></p><button class="ghost wide" data-a="pass">Change password</button></div>
+    ${lv.length ? `<div class="secttl" style="margin-top:16px">My requests</div>${lv.map(l => `<div class="note"><div class="between"><b>${esc(l.type)}</b>${chip(l.status === "Approved" ? "Converted" : l.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(l.status) + "<")}</div><small>${dmyS(l.from)}${l.to !== l.from ? " → " + dmyS(l.to) : ""} · ${esc(l.reason || "")}${l.remark ? " · " + esc(l.remark) : ""}</small></div>`).join("")}` : ""}</div>`}
+   <div class="card"><h2>Change password</h2><p class="mute small" style="margin:4px 0 0">Your new password starts working after your admin or manager approves it. Keep using the old one until then.</p>${(() => { const r = (S.pwreqs || []).find(x => x.u === S.me); return r ? `<p class="small" style="margin:8px 0 0">Last request: ${chip(r.status === "Approved" ? "Converted" : r.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(r.status) + "<")} <span class="mute">${dmy(r.t)}, ${hm(r.t)}${r.byName ? " · by " + esc(r.byName) : ""}</span></p>` : ""; })()}<label for="pold">Current password</label><input id="pold" type="password"><label for="pnew">New password</label><input id="pnew" type="password"><p class="err" id="pperr"></p><button class="ghost wide" data-a="pass">Send for approval</button></div>
    <div class="card"><div class="mute small">Connected to <b>${esc(cfg.demo ? "Demo (sample data)" : base().replace(/^https?:\/\//, ""))}</b>${NATIVE ? " · app " + esc(Android.version()) : ""}</div><button class="warn wide" style="margin-top:12px" data-a="logout">Log out</button></div></main>`;
 }
 function detailView() {
@@ -266,7 +278,7 @@ function detailView() {
    <div class="card" style="text-align:center"><div class="av" style="width:64px;height:64px;font-size:22px;margin:0 auto 8px">${esc(ini(l.name))}</div><h1>${esc(l.name)}</h1><div class="big" style="margin:4px 0">${esc(l.phone)}</div><div>${chip(l.status)} <span class="chip" style="background:var(--bg)">${esc(l.source)}</span></div>
     ${l.follow ? `<p class="small ${l.follow < Date.now() ? "red" : "mute"}" style="margin:8px 0 0">Follow-up: <b>${when(l.follow)}</b></p>` : ""}
     <div class="row" style="margin-top:16px"><button class="gold" data-a="call" data-id="${esc(l.id)}" style="flex:2;display:flex;gap:8px;align-items:center;justify-content:center"><span style="width:20px;height:20px;display:inline-block">${ICON.call}</span> Call</button><button data-a="wa" data-id="${esc(waNum)}" style="display:flex;gap:6px;align-items:center;justify-content:center;color:#128c4a"><span style="width:20px;height:20px;display:inline-block">${ICON.wa}</span> WhatsApp</button></div>
-    ${l.email ? `<p class="small" style="margin:12px 0 0"><a href="mailto:${esc(l.email)}" style="color:var(--navy2)">${esc(l.email)}</a></p>` : ""}</div>
+    <div style="text-align:left;margin-top:14px"><div class="qa"><b>Phone</b><a href="tel:${esc(digits(l.phone))}" style="color:var(--navy2)">${esc(l.phone)}</a></div><div class="qa"><b>Email</b>${l.email ? `<a href="mailto:${esc(l.email)}" style="color:var(--navy2)">${esc(l.email)}</a>` : '<span class="mute">—</span>'}</div>${l.follow ? `<div class="qa"><b>Next follow-up</b>${when(l.follow)}</div>` : ""}</div></div>
    ${l.answers && l.answers.length ? `<div class="card"><h2>Form answers</h2>${l.answers.map(a => `<div class="qa"><b>${esc(a.q)}</b>${esc(a.a)}</div>`).join("")}</div>` : ""}
    <div class="card"><div class="between"><h2>Notes &amp; history</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="update" data-id="${esc(l.id)}">Update</button></div>
     <div class="row" style="margin-top:10px"><input id="nt" placeholder="Add a note"><button class="pri" style="flex:none" data-a="note" data-id="${esc(l.id)}">Add</button></div>
@@ -279,9 +291,9 @@ function resultSheet() {
   return `<div class="sheet" data-a="${call ? "" : "closesheet"}"><div><div class="handle"></div>
    <h2>${call ? "How did the call go?" : "Update lead"}</h2><p class="mute small" style="margin:2px 0 4px">${esc(l.name)} · ${esc(l.phone)}</p>
    <label for="rs">Result</label><select id="rs">${(call ? STATUSES : ["New", ...STATUSES]).map(x => `<option ${x === (s.status || (call ? "Interested" : l.status)) ? "selected" : ""}>${x}</option>`).join("")}</select>
-   <div id="rfw"><label for="rf">Next follow-up</label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
+   <div id="rfw"><label for="rf">Next follow-up <span class="req">*</span></label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
    ${call ? `<label for="rd">Talk time (minutes : seconds)</label><div class="row"><input id="rdm" type="number" min="0" inputmode="numeric" value="${Math.floor((s.dur || 0) / 60)}" aria-label="Minutes"><input id="rds" type="number" min="0" max="59" inputmode="numeric" value="${(s.dur || 0) % 60}" aria-label="Seconds"></div><p class="mute small" style="margin:4px 0 0" id="rdsrc">${s.durSrc || "Enter the call length"}</p>` : ""}
-   <label for="rn">Note</label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
+   <label for="rn">Notes <span class="req">*</span></label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
    ${call && !LIM() ? `<label>Call recording</label><div class="rec" id="recbox">${recBox()}</div>` : ""}
    <p class="err" id="rerr"></p><div class="row"><button class="pri" data-a="${call ? "savecall" : "saveupdate"}" style="flex:2">Save</button><button class="ghost" data-a="closesheet">${call ? "Skip" : "Cancel"}</button></div></div></div>`;
 }
@@ -289,6 +301,12 @@ function recBox() {
   const r = recPick;
   return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}</div>
    ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">Choose<input id="rfile" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
+}
+function callSheet() {
+  const cs = callsToday().sort((a, b) => b.t - a.t);
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>My calls today (${cs.length})</h2>
+   ${cs.length ? cs.map(c => `<div class="note between" data-a="open" data-id="${esc(c.lead)}"><span><b>${esc((L(c.lead) || { name: "—" }).name)}</b><br><small>${hm(c.t)} · ${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small ${c.rec ? "green" : c.dur > 0 ? "red" : "mute"}">${c.rec ? "Recording ✓" : c.dur > 0 ? "No recording" : "No answer"}</span></div>`).join("") : '<div class="empty">No calls yet today.</div>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
 }
 function tabsBar() {
   const fuDue = followUps().filter(l => l.follow < Date.now() + 36e5).length, nw = myLeads().filter(l => l.status === "New").length;
@@ -299,11 +317,11 @@ function render() {
   const app = $("app");
   if (!S) { app.innerHTML = loginView(); return; }
   const y = window.scrollY;
-  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? resultSheet() : "");
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : resultSheet()) : "");
   if (sheet) syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
 }
-function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = ["Call back", "Busy", "Interested"].includes(s.value) ? "" : "none"; }
+function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = CLOSED.includes(s.value) ? "none" : ""; }
 
 /* ---------- calls ---------- */
 async function startCall(id) {
@@ -337,10 +355,11 @@ function findRec(quiet) {
 }
 async function saveCall() {
   const err = m => { $("rerr").textContent = m; };
-  const status = $("rs").value, note = $("rn").value.trim(), follow = ["Call back", "Busy", "Interested"].includes(status) && $("rf").value ? new Date($("rf").value).getTime() : null;
+  const status = $("rs").value, note = $("rn").value.trim(), follow = !CLOSED.includes(status) && $("rf").value ? new Date($("rf").value).getTime() : null;
   const durS = (+$("rdm").value || 0) * 60 + (+$("rds").value || 0);
-  if (!note) return err("Add a short note first");
-  if (["Call back", "Busy"].includes(status) && !follow) return err("Pick the next call date and time");
+  if (!note) return err("Notes are required – write what the customer said");
+  if (!CLOSED.includes(status) && !follow) return err("Next follow-up date and time is required");
+  if (follow && follow < Date.now() - 300000) return err("The next follow-up must be in the future");
   const s = sheet, rec = recPick, lead = s.lead;
   if (LIM()) { const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); render(); } return; }
   const j = await act("callSave", { lead, dur: durS, t0: pend ? pend.t0 : Date.now(), status, note, follow }, { err, noRender: true });
@@ -370,9 +389,10 @@ document.addEventListener("click", async e => {
     case "demo": return startDemo();
     case "tab": tab = id; openLead = null; window.scrollTo(0, 0); return render();
     case "newleads": tab = "leads"; filter = "New"; window.scrollTo(0, 0); return render();
+    case "callsheet": sheet = { type: "calls" }; return render();
     case "filter": filter = id; return render();
     case "refresh": await load(); return toast("Updated");
-    case "open": openLead = id; window.scrollTo(0, 0); return render();
+    case "open": openLead = id; if (sheet && sheet.type === "calls") sheet = null; window.scrollTo(0, 0); return render();
     case "back": return goBack();
     case "call": return startCall(id);
     case "wa": if (NATIVE) Android.openUrl("https://wa.me/" + id); else window.open("https://wa.me/" + id); return;
@@ -383,7 +403,9 @@ document.addEventListener("click", async e => {
     case "update": sheet = { type: "update", lead: id }; return render();
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
     case "savecall": return saveCall();
-    case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = ["Call back", "Busy", "Interested"].includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
+    case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = !CLOSED.includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
+      if (!note) { $("rerr").textContent = "Notes are required"; return; }
+      if (!CLOSED.includes(st) && !f) { $("rerr").textContent = "Next follow-up date and time is required"; return; }
       const j = await act("leadUpdate", { lead: sheet.lead, status: st, note, follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
@@ -392,7 +414,7 @@ document.addEventListener("click", async e => {
     case "logout": if (confirmTwice(el, "Tap again to log out")) return signOut("", "Manual logout"); return;
   }
 });
-function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const t = el.textContent; el.textContent = msg; setTimeout(() => { el.textContent = t; delete el.dataset.sure; }, 3000); return false; }
+function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const h = el.innerHTML; el.innerHTML = (el.querySelector(".knob") ? '<span class="knob"></span>' : "") + esc(msg); setTimeout(() => { if (el.isConnected) { el.innerHTML = h; delete el.dataset.sure; } }, 3000); return false; }
 document.addEventListener("change", e => {
   if (e.target.id === "rs") syncFollow();
   if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
@@ -441,11 +463,11 @@ const DEMO = (() => {
     breakStart(d) { D.log.push({ u: "u3", type: "break", key: d.key, t: now(), open: true }); return "Enjoy your break"; },
     breakEnd() { D.log.forEach(e => { if (e.open) { e.open = false; e.end = now(); } }); return "Welcome back"; },
     callStart() { return ""; }, idle() { return ""; }, heartbeat() { return ""; },
-    callSave(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Add a short note first"); const id = "C" + (D.calls.length + 2); D.calls.push({ id, lead: l.id, worker: "u3", t: d.t0, dur: d.dur, status: d.status, rec: false }); l.status = d.status; l.follow = ["Call back", "Busy"].includes(d.status) ? d.follow : null; l.notes.push({ t: now(), by: "u3", text: d.note }); return { msg: "Call saved", callId: id }; },
-    leadUpdate(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Add a short note"); if (["Call back", "Busy"].includes(d.status) && !d.follow) fail("Pick the next follow-up time"); l.status = d.status; l.follow = ["Call back", "Busy", "Interested"].includes(d.status) ? d.follow : null; l.notes.push({ t: now(), by: "u3", text: d.note }); return "Lead updated"; },
+    callSave(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Add a short note first"); const id = "C" + (D.calls.length + 2); D.calls.push({ id, lead: l.id, worker: "u3", t: d.t0, dur: d.dur, status: d.status, rec: false }); l.status = d.status; l.follow = CLOSED.includes(d.status) ? null : d.follow; l.notes.push({ t: now(), by: "u3", text: d.note }); return { msg: "Call saved", callId: id }; },
+    leadUpdate(d) { const l = D.leads.find(x => x.id === d.lead); if (!d.note) fail("Notes are required"); if (!CLOSED.includes(d.status) && !d.follow) fail("Next follow-up date and time is required"); l.status = d.status; l.follow = CLOSED.includes(d.status) ? null : d.follow; l.notes.push({ t: now(), by: "u3", text: d.note }); return "Lead updated"; },
     addNote(d) { D.leads.find(x => x.id === d.lead).notes.push({ t: now(), by: "u3", text: d.text }); return "Note saved"; },
     leaveApply(d) { if (!d.from || !d.reason) fail("Pick the dates and write a reason"); D.leaves.unshift({ id: "LV" + (D.leaves.length + 2), u: "u3", type: d.type, from: d.from, to: d.to, reason: d.reason, status: "Pending" }); return "Leave request sent to your manager"; },
-    passwordChange() { return "Password changed (demo)"; }
+    passwordChange() { D.pwreqs = [{ id: "PW1", u: "u3", name: "Ravi Kumar", role: "Sales Worker", status: "Pending", t: now() }]; return "Request sent – your admin or manager must approve your new password"; }
   };
   async function req(path, body) {
     await new Promise(r => setTimeout(r, 120));
