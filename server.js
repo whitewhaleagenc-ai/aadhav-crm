@@ -98,6 +98,13 @@ app.post("/api/logout", (req, res) => {
   res.json({ ok: true });
 });
 
+// The phone app asks every few seconds: "did I press Call on the website?"
+app.get("/api/callreq", auth, (req, res) => {
+  const u = req.ctx && req.ctx.user; if (!u) return res.json({ req: null });
+  const r = db.prepare("SELECT r.id, r.lead, r.t, l.name, l.phone FROM callreq r JOIN leads l ON l.id=r.lead WHERE r.u=? AND r.status='Pending' AND r.t>=? ORDER BY r.t DESC LIMIT 1")
+    .get(u.id, Date.now() - 3 * 60 * 1000);
+  res.json({ req: r || null });
+});
 app.get("/api/state", auth, (req, res) => {
   db.prepare("UPDATE users SET last_seen=? WHERE id=?").run(Date.now(), req.ctx.user.id);
   res.json(buildState(req.sess));

@@ -219,6 +219,52 @@ const A = {
     db.prepare("UPDATE leads SET assigned=? WHERE id=?").run(w.id, l.id);
     return { msg: "Lead reassigned to " + w.name };
   },
+  // Edit a lead's details (admin + manager)
+  leadEdit(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const l = leadFor(ctx, d.id);
+    const name = str(d.name, 100); need(name, "Enter a name");
+    const phone = mobile(d.phone); need(phone, PHONE_MSG);
+    const p10 = ph10(phone);
+    const dup = db.prepare("SELECT id,name FROM leads WHERE co=? AND phone10=? AND id<>?").get(ctx.co.id, p10, l.id);
+    need(!dup, dup ? `This number is already in the CRM: ${dup.id} ${dup.name}` : "");
+    const email = str(d.email, 120); need(!email || isEmail(email), "Check the email address");
+    const source = str(d.source, 40) || l.source;
+    const changes = [];
+    const set = { name, phone, phone10: p10, email: email || null, city: str(d.city, 60) || "—", source };
+    for (const k of ["name", "phone", "email", "city", "source"]) if ((l[k] || "") !== (set[k] || "") && !(k === "city" && l[k] === set[k])) changes.push(`${k}: ${l[k] || "—"} → ${set[k] || "—"}`);
+    if (!changes.length) return { msg: "Nothing changed" };
+    db.prepare("UPDATE leads SET name=@name, phone=@phone, phone10=@phone10, email=@email, city=@city, source=@source WHERE id=@id").run({ ...set, id: l.id });
+    note(ctx, l.id, "Edited by " + ctx.user.name + " – " + changes.join(" · "));
+    return { msg: "Lead updated" };
+  },
+  // Select many leads and give them to one worker (admin + manager)
+  bulkAssign(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const ids = Array.isArray(d.ids) ? [...new Set(d.ids.map(x => str(x, 40)))].slice(0, 2000) : [];
+    need(ids.length, "Select at least one lead");
+    const w = workerIn(ctx.co.id, d.to);
+    let n = 0;
+    for (const id of ids) {
+      const l = db.prepare("SELECT id, assigned FROM leads WHERE id=? AND co=?").get(id, ctx.co.id);
+      if (l && l.assigned !== w.id) { db.prepare("UPDATE leads SET assigned=? WHERE id=?").run(w.id, l.id); n++; }
+    }
+    return { msg: n ? `${n} lead${n === 1 ? "" : "s"} moved to ${w.name}` : `All selected leads are already with ${w.name}` };
+  },
+  // "Call" on the website: send the call to the same person's phone app, which dials, records and uploads
+  callRequest(ctx, d) {
+    mainOnly(ctx);
+    need(!ctx.guest, "Not available", 403);
+    const l = leadFor(ctx, d.lead);
+    db.prepare("UPDATE callreq SET status='Replaced' WHERE u=? AND status='Pending'").run(ctx.user.id);
+    const id = insert("callreq", "CR", { co: ctx.co.id, u: ctx.user.id, lead: l.id, t: now() });
+    return { msg: "Sent to your phone", reqId: id, quiet: true };
+  },
+  callReqDone(ctx, d) {
+    db.prepare("UPDATE callreq SET status=?, at=? WHERE id=? AND u=? AND status='Pending'")
+      .run(d.status === "Cancelled" ? "Cancelled" : "Picked", now(), str(d.id, 40), ctx.user.id);
+    return { quiet: true };
+  },
   leadUpdate(ctx, d) {
     const l = leadFor(ctx, d.lead);
     need(STATUSES.includes(d.status), "Pick a status");
@@ -235,9 +281,9 @@ const A = {
   },
 
   // ---------- calls ----------
-  callStart(ctx, d) { mainOnly(ctx); role(ctx, "Sales Worker"); leadFor(ctx, d.lead); setStatus(ctx.user.id, "call"); return { quiet: true }; },
+  callStart(ctx, d) { mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager", "Admin"); leadFor(ctx, d.lead); setStatus(ctx.user.id, "call"); return { quiet: true }; },
   callSave(ctx, d) {
-    mainOnly(ctx); role(ctx, "Sales Worker");
+    mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager", "Admin");
     const l = leadFor(ctx, d.lead);
     need(STATUSES.includes(d.status) && d.status !== "New", "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
@@ -604,7 +650,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
