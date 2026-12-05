@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.CallLog;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -23,6 +24,8 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -42,6 +45,8 @@ public class MainActivity extends Activity {
     private static final int REQ_PERMS = 12;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private boolean pageReady = false;
+    private final List<String> queued = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -59,6 +64,13 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return openExternal(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                for (String c : queued) web.evaluateJavascript(c, null);
+                queued.clear();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -80,6 +92,60 @@ public class MainActivity extends Activity {
         });
         web.loadUrl("file:///android_asset/index.html");
         askPerms();
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** Run JS now, or once the page has loaded. */
+    private void sendJs(final String code) {
+        web.post(() -> { if (pageReady) web.evaluateJavascript(code, null); else queued.add(code); });
+    }
+
+    /** aadhavcrm://call?lead=L12 (from the website) or a shared call recording. */
+    private void handleIntent(Intent i) {
+        if (i == null) return;
+        String action = i.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && i.getData() != null && "aadhavcrm".equalsIgnoreCase(i.getData().getScheme())) {
+            String lead = i.getData().getQueryParameter("lead");
+            if (lead != null && lead.matches("[A-Za-z0-9_-]{1,40}")) sendJs("window.onDeepCall&&window.onDeepCall(" + JSONObject.quote(lead) + ")");
+            i.setData(null);
+        } else if (Intent.ACTION_SEND.equals(action)) {
+            final Uri src = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            i.setAction(null);
+            if (src == null) return;
+            new Thread(() -> {
+                String name = "recording.m4a";
+                try (Cursor c = getContentResolver().query(src, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                } catch (Exception ignored) { }
+                name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+                try {
+                    File dir = new File(getCacheDir(), "shared");
+                    dir.mkdirs();
+                    File[] old = dir.listFiles();
+                    if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 86400000L) f.delete();
+                    File out = new File(dir, System.currentTimeMillis() + "-" + name);
+                    long size = 0;
+                    try (InputStream in = getContentResolver().openInputStream(src); OutputStream os = new FileOutputStream(out)) {
+                        byte[] buf = new byte[65536]; int n;
+                        while ((n = in.read(buf)) > 0) { os.write(buf, 0, n); size += n; if (size > 200L * 1024 * 1024) throw new IOException("too big"); }
+                    }
+                    JSONObject o = new JSONObject();
+                    o.put("uri", Uri.fromFile(out).toString());
+                    o.put("name", name);
+                    o.put("size", size);
+                    sendJs("window.onSharedAudio&&window.onSharedAudio(" + JSONObject.quote(o.toString()) + ")");
+                } catch (Exception e) {
+                    sendJs("window.onSharedAudio&&window.onSharedAudio('')");
+                }
+            }).start();
+        }
     }
 
     @Override
@@ -276,7 +342,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface
         public String version() {
-            return "1.3";
+            return "1.4";
         }
 
         @JavascriptInterface
