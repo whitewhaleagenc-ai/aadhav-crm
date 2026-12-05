@@ -61,6 +61,13 @@ function pwReqs(coId, ctx) {
   return rows.filter(x => r === "Admin" || x.u === me || (r === "Sales Manager" && x.role === "Sales Worker"))
     .map(x => ({ id: x.id, u: x.u, name: x.name, role: x.role, status: x.status, t: x.t, at: x.at, byName: x.by_name }));
 }
+// Logouts from the phone app (last 30 days): admin sees all, manager sees workers'
+function logoutsFor(coId, ctx) {
+  const r = ctx && ctx.role; if (r !== "Admin" && r !== "Sales Manager") return [];
+  return db.prepare(`SELECT o.*, u.name, u.role FROM logouts o JOIN users u ON u.id=o.u WHERE o.co=? AND o.t>=? ORDER BY o.t DESC LIMIT 500`)
+    .all(coId, Date.now() - 30 * DAY).filter(x => r === "Admin" || x.role === "Sales Worker")
+    .map(x => ({ id: x.id, u: x.u, name: x.name, reason: x.reason || "", t: x.t, seen: !!x.seen_at, seenBy: x.seen_name || "", seenAt: x.seen_at || null }));
+}
 function dataFor(coId, ctx, opts = {}) {
   const c = company(coId);
   const since = Date.now() - 70 * DAY;
@@ -81,6 +88,7 @@ function dataFor(coId, ctx, opts = {}) {
   const meta = { connected: !!m.connected, page: m.page || "", ig: m.ig || "", ad: m.ad || "", pageId: m.pageId || "", since: m.since || "", last: m.last || null, hasToken: !!m.token };
   return {
     users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
+    logouts: opts.workerId ? [] : logoutsFor(coId, ctx),
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
@@ -98,7 +106,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.pwreqs = []; S.trash = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },

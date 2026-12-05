@@ -134,9 +134,9 @@ function putRows(table, rows) {
     db.prepare(`INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(c => "@" + c).join(",")})`).run(r);
   }
 }
-const TABLES = new Set(["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access"]);
+
 const KIND_NAME = { lead: "Lead", note: "Note", followup: "Follow-up", call: "Call", leave: "Leave request", holiday: "Holiday",
-  campaign: "Lead form", pwreq: "Password request", access: "Access request", user: "User" };
+  campaign: "Lead form", pwreq: "Password request", access: "Access request", logout: "Logout", user: "User" };
 
 const A = {
   // ---------- presence ----------
@@ -246,7 +246,7 @@ const A = {
   del(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
     const adm = ctx.role === "Admin", co = ctx.co.id, id = str(d.id, 40), k = d.kind;
-    if (ctx.limited) need(["lead", "note", "followup"].includes(k), "Not available in this workspace", 403);
+    if (ctx.limited) need(["lead", "note", "followup", "logout"].includes(k), "Not available in this workspace", 403);
     if (k === "lead") {
       const l = leadFor(ctx, id);
       const calls = rowsOf("SELECT * FROM calls WHERE co=? AND lead=?", co, l.id), notes = rowsOf("SELECT * FROM notes WHERE co=? AND lead=?", co, l.id);
@@ -287,6 +287,13 @@ const A = {
       toBin(ctx, "pwreq", `${name} · password change`, { rows: { pwreq: [row] } });
       db.prepare("DELETE FROM pwreq WHERE id=?").run(x.id); return { msg: "Request deleted" };
     }
+    if (k === "logout") {
+      const x = db.prepare("SELECT o.*, u.name, u.role FROM logouts o JOIN users u ON u.id=o.u WHERE o.co=? AND o.id=?").get(co, id); need(x, "Not found");
+      need(adm || x.role === "Sales Worker", "Only admin can delete this", 403);
+      const { name, role: _r, ...row } = x;
+      toBin(ctx, "logout", `${name} · logged out`, { rows: { logouts: [row] } });
+      db.prepare("DELETE FROM logouts WHERE id=?").run(x.id); return { msg: "Deleted" };
+    }
     if (k === "access") {
       mainOnly(ctx);
       const x = db.prepare("SELECT * FROM access WHERE id=?").get(id); need(x, "Request not found");
@@ -309,6 +316,13 @@ const A = {
     if (k === "user") return A.userDeactivate(ctx, { id });
     throw new Fail("Pick what to delete");
   },
+  logoutSeen(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const rows = db.prepare("SELECT o.id, u.role FROM logouts o JOIN users u ON u.id=o.u WHERE o.co=? AND o.seen_at IS NULL" + (d.all ? "" : " AND o.id=?"))
+      .all(...[ctx.co.id, d.all ? null : str(d.id, 40)].filter(x => x !== null)).filter(x => ctx.role === "Admin" || x.role === "Sales Worker");
+    for (const x of rows) db.prepare("UPDATE logouts SET seen_by=?, seen_name=?, seen_at=? WHERE id=?").run(ctx.user.id, ctx.user.name, now(), x.id);
+    return { msg: rows.length > 1 ? `${rows.length} marked as seen` : "Marked as seen" };
+  },
   restore(ctx, d) {
     role(ctx, "Admin");
     const x = db.prepare("SELECT * FROM trash WHERE co=? AND id=?").get(ctx.co.id, str(d.id, 40)); need(x, "Not in the recycle bin");
@@ -325,7 +339,7 @@ const A = {
     if (data.rows) {
       if (data.rows.notes) data.rows.notes = data.rows.notes.filter(n => n.lead && (x.kind === "lead" || db.prepare("SELECT 1 FROM leads WHERE id=?").get(n.lead)));
       if (data.rows.calls && x.kind === "call") need(db.prepare("SELECT 1 FROM leads WHERE id=?").get(data.rows.calls[0].lead), "Restore the lead first");
-      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access"]) if (data.rows[t]) putRows(t, data.rows[t]);
+      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access", "logouts"]) if (data.rows[t]) putRows(t, data.rows[t]);
     }
     if (data.set) {
       need(["leads", "users"].includes(data.set.table), "Can't restore this");
@@ -568,7 +582,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

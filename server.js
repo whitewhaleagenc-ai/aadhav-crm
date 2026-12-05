@@ -5,7 +5,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const multer = require("multer");
-const { db, ph10 } = require("./db");
+const { db, ph10, insert } = require("./db");
 const { buildState, context } = require("./state");
 const { run, Fail } = require("./actions");
 const meta = require("./meta");
@@ -89,6 +89,8 @@ app.post("/api/logout", (req, res) => {
       db.prepare("UPDATE events SET open=0, end_t=? WHERE u=? AND type='break' AND open=1").run(Date.now(), u.id);
       db.prepare("INSERT INTO events (co,u,type,t,reason) VALUES (?,?,?,?,?)").run(u.co, u.id, "logout", Date.now(), String(req.body.reason || "Manual logout").slice(0, 120));
       db.prepare("UPDATE users SET status='off' WHERE id=?").run(u.id);
+      // Logout from the phone app: shown to admin and managers in "App logouts"
+      if (req.body.app) insert("logouts", "LO", { co: u.co, u: u.id, reason: String(req.body.note || "").trim().slice(0, 200) || null, t: Date.now() });
     }
     db.prepare("DELETE FROM sessions WHERE token=?").run(sess.token);
   }
