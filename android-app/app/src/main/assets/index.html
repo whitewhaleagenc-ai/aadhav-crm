@@ -48,6 +48,17 @@ main{padding:16px 16px 96px}
 .lead .x{flex:1;min-width:0}.lead .x b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lead .x span{font-size:12.5px;color:var(--mute)}
 .lead .x .ln{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}.lead .x .ln .chip{font-size:10.5px;padding:2px 7px}.lead .x .nt{color:var(--ink);font-style:italic}
+.fx{position:fixed;inset:0;z-index:60;pointer-events:none;display:grid;place-items:center;animation:fxfade 1.9s ease forwards}
+.fx.in{background:radial-gradient(circle at 50% 45%,rgba(46,204,113,.55),rgba(46,204,113,.12) 45%,rgba(46,204,113,0) 75%)}
+.fx.out{background:rgba(10,16,35,.6);backdrop-filter:grayscale(1)}
+.fx b{font-size:26px;font-weight:800;color:#fff;padding:14px 26px;border-radius:40px;background:#1e8a5a;box-shadow:0 0 50px rgba(46,204,113,.9);animation:fxpop .55s ease}
+.fx.out b{background:#3a3f55;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+@keyframes fxfade{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@keyframes fxpop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+body.onduty .attcard{animation:glow 2.6s ease-in-out infinite;border:1.5px solid #2ecc71}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,.15),0 0 14px rgba(46,204,113,.35)}50%{box-shadow:0 0 0 3px rgba(46,204,113,.25),0 0 34px rgba(46,204,113,.65)}}
+body.offduty main>*:not(.attcard){opacity:.42;filter:grayscale(.8);transition:opacity .5s,filter .5s}
+body.offduty .attcard{border:1.5px dashed #9aa0b5}
 .sw{display:flex;align-items:center;gap:12px;width:100%;justify-content:flex-start;margin-top:14px;padding:8px 14px 8px 8px;border-radius:30px;min-height:56px}
 .sw .knob{width:62px;height:34px;border-radius:20px;background:#d9d4c6;position:relative;flex:none;transition:background .2s}
 .sw .knob::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
@@ -203,7 +214,10 @@ function loginView() {
 /* ---------- derived data ---------- */
 const myLog = () => S.log.filter(e => e.u === S.me);
 const checkin = () => myLog().find(e => e.type === "checkin" && isToday(e.t));
-const checkout = () => myLog().find(e => e.type === "checkout" && isToday(e.t));
+const punchesToday = () => myLog().filter(e => (e.type === "checkin" || e.type === "checkout") && isToday(e.t)).sort((a, b) => a.t - b.t);
+const lastPunch = () => { const p = punchesToday(); return p[p.length - 1]; };
+const onDuty = () => { const l = lastPunch(); return !!l && l.type === "checkin"; };
+const checkout = () => onDuty() ? null : lastPunch();
 const onBreak = () => myLog().find(e => e.type === "break" && e.open);
 const usedBreak = k => myLog().some(e => e.type === "break" && e.key === k && isToday(e.t));
 const myLeads = () => S.leads.filter(l => l.assigned === S.me);
@@ -225,13 +239,13 @@ function leadRow(l, extra) {
    <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
 }
 function todayView() {
-  const u = me(), ci = checkin(), co = checkout(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
+  const u = me(), ci = checkin(), on = onDuty(), lp = lastPunch(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
   const talk = calls.reduce((a, c) => a + (c.dur || 0), 0), nw = myLeads().filter(l => l.status === "New").length, fu = followUps();
   let att = "";
   if (!LIM()) {
-    if (!ci) att = `<div class="card"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Tap the switch to check in. Late after ${esc(S.settings.late)}.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in</button></div>`;
-    else if (co) att = `<div class="card"><h2>Day finished</h2><div class="mute small">Checked in ${hm(ci.t)} · checked out ${hm(co.t)}</div></div>`;
-    else att = `<div class="card"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">Checked in at ${hm(ci.t)}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="sw on" role="switch" aria-checked="true" data-a="checkout"><span class="knob"></span>ON · Checked in</button>
+    if (!ci) att = `<div class="card attcard"><div class="between"><div><h2>Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(u.name.split(" ")[0])}</h2><div class="mute small">Tap the switch to check in. Late after ${esc(S.settings.late)}.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in</button></div>`;
+    else if (!on) att = `<div class="card attcard"><div class="between"><div><h2>Checked out</h2><div class="mute small">Out since ${hm(lp.t)} · first check-in ${hm(ci.t)}. Tap the switch to check in again.</div></div></div><button class="sw" role="switch" aria-checked="false" data-a="checkin"><span class="knob"></span>OFF · Tap to check in again</button><div class="mute small" style="margin-top:8px">Your admin and manager see each switch.</div></div>`;
+    else att = `<div class="card attcard"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">${punchesToday().length > 1 ? `On since ${hm(lp.t)} · first check-in ${hm(ci.t)}` : `Checked in at ${hm(ci.t)}`}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="sw on" role="switch" aria-checked="true" data-a="checkout"><span class="knob"></span>ON · Checked in</button>
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
   }
   const next = fu.slice(0, 4);
@@ -315,18 +329,33 @@ function tabsBar() {
 }
 function render() {
   const app = $("app");
-  if (!S) { app.innerHTML = loginView(); return; }
+  if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
   app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : resultSheet()) : "");
   if (sheet && sheet.type !== "logout" && sheet.type !== "calls") syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
+  dutyFx();
+}
+/* Glow when checked in, dim when checked out (with a short animation on each switch) */
+let dutyPrev;
+function dutyFx() {
+  const track = !!(S && me() && !LIM());
+  const on = track ? onDuty() : null, started = track && !!checkin();
+  document.body.classList.toggle("onduty", !!track && on);
+  document.body.classList.toggle("offduty", !!track && !on);
+  if (track && dutyPrev !== undefined && dutyPrev !== on && (on || started)) {
+    const d = document.createElement("div"); d.className = "fx " + (on ? "in" : "out"); d.innerHTML = `<b>${on ? "✓ Checked in" : "Checked out"}</b>`;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 2000);
+    try { if (navigator.vibrate) navigator.vibrate(on ? 60 : [40, 60, 40]); } catch (e) {}
+  }
+  dutyPrev = track ? on : undefined;
 }
 function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = CLOSED.includes(s.value) ? "none" : ""; }
 
 /* ---------- calls ---------- */
 async function startCall(id) {
   const l = L(id); if (!l) return;
-  if (!LIM()) { if (!checkin()) return toast("Check in first"); if (checkout()) return toast("You have checked out for today"); if (onBreak()) return toast("End your break first"); }
+  if (!LIM()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
   if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
   pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null;
   sheet = { type: "call", lead: l.id, dur: 0, durSrc: "Enter the call length" }; render();
@@ -442,7 +471,7 @@ setInterval(() => { if (S && visible && !cfg.demo) load(true); }, 45000);
 setInterval(() => {
   const t = $("btimer"), br = S && onBreak();
   if (t && br) { const b = S.settings.breaks.find(x => x.key === br.key) || { min: 20 }, left = br.t + b.min * 60000 - Date.now(); t.textContent = left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000); }
-  if (S && !LIM() && visible && !sheet && !pend && checkin() && !checkout() && !onBreak()) {
+  if (S && !LIM() && visible && !sheet && !pend && onDuty() && !onBreak()) {
     const idle = (+S.settings.idle || 15) * 60000;
     if (Date.now() - lastTouch > idle) { const start = lastTouch; lastTouch = Date.now();
       act("idle", { start }, { silent: true, noRender: true, force: true }).then(() => signOut(`You were logged out after ${S ? S.settings.idle : 15} minutes without activity. Log in again to continue.`, "Idle " + Math.round(idle / 60000) + " min")); }
