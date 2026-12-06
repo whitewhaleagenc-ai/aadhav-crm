@@ -176,23 +176,72 @@ const close=()=>document.getElementById("modal").classList.remove("open");
 const STLBL={online:"Online",call:"On call",break:"On break",idle:"Idle",off:"Logged out"};
 const pill=s=>`<span class="pill s-${s||"off"}"><i class="dot"></i>${STLBL[s||"off"]}</span>`;
 const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Call back":"s-break","Busy":"s-idle","New":"s-off"};return `<span class="pill ${m[s]||"s-off"}">${esc(s)}</span>`};
-async function doLogin(){const lg=document.getElementById("lgin").value.trim(),pw=document.getElementById("lgpw").value,er=document.getElementById("lgerr"),bt=document.getElementById("lgbtn");
- if(!lg||!pw){er.textContent="Enter your phone/email and password";return}
+/* ---------- login: light page, company switch (Aadhav ⇄ Crescora), gentle animation ---------- */
+(()=>{const st=document.createElement("style");st.textContent=`
+.lg2{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;padding:24px 16px;color-scheme:light;
+ background:radial-gradient(1200px 600px at 10% -10%,color-mix(in srgb,var(--lc) 22%,#fff) 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,color-mix(in srgb,var(--lc) 16%,#fff) 0%,transparent 60%),#f6f4ef;transition:background .6s ease}
+.lg2 .blob{position:fixed;border-radius:50%;filter:blur(40px);opacity:.45;pointer-events:none;background:var(--lc);transition:background .6s ease}
+.lg2 .b1{width:320px;height:320px;top:-80px;left:-60px;animation:lgfloat 14s ease-in-out infinite}
+.lg2 .b2{width:260px;height:260px;bottom:-70px;right:-40px;animation:lgfloat 17s ease-in-out infinite reverse;opacity:.3}
+@keyframes lgfloat{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(40px,30px) scale(1.12)}}
+.lgcard{position:relative;width:min(460px,100%);background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.9);border-radius:28px;padding:28px 28px 22px;
+ box-shadow:0 20px 50px -18px color-mix(in srgb,var(--lc) 45%,#0002),0 2px 6px #0000000d;color:#1b2033;animation:lgin .6s cubic-bezier(.2,.8,.2,1) both}
+.lgcard.loginbox{border:1px solid rgba(255,255,255,.9);border-top:5px solid var(--lc);box-sizing:border-box;transition:border-color .6s}
+@keyframes lgin{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+.lgsw{display:grid;grid-template-columns:1fr 1fr;position:relative;background:#eeebe4;border-radius:999px;padding:5px;margin:0 0 20px;box-shadow:inset 0 2px 5px #0000000f}
+.lgsw .knob{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:999px;background:#fff;box-shadow:0 4px 12px -2px color-mix(in srgb,var(--lc) 50%,#0003);transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
+.lgsw.right .knob{transform:translateX(100%)}
+.lgsw button{all:unset;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:999px;font-weight:700;font-size:14.5px;color:#6b7086;cursor:pointer;transition:color .3s}
+.lgsw button.on{color:var(--lc)}.lgsw button:focus-visible{outline:2px solid var(--lc);outline-offset:2px}
+.lgsw img{width:24px;height:24px;border-radius:7px;object-fit:cover}
+.lglogo{height:120px;display:grid;place-items:center;margin:2px 0 6px}
+.lglogo img{max-width:100%;max-height:120px;border-radius:16px;animation:lgpop .55s cubic-bezier(.2,.9,.3,1.3) both}
+.lglogo .sq{width:104px;height:104px;border-radius:26px;box-shadow:0 10px 24px -8px color-mix(in srgb,var(--lc) 60%,#0004)}
+@keyframes lgpop{from{opacity:0;transform:scale(.85) rotate(-3deg)}to{opacity:1;transform:none}}
+.lgname{text-align:center;font-weight:800;font-size:22px;margin:4px 0 0;letter-spacing:-.01em;animation:lgfade .5s ease both}
+.lgsub{text-align:center;color:#6b7086;margin:2px 0 18px;font-size:14px;animation:lgfade .5s .05s ease both}
+@keyframes lgfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.lgcard label{display:block;color:#4a5068;font-size:13.5px;font-weight:600;margin:12px 0 6px}
+.lgcard input{width:100%;box-sizing:border-box;min-height:48px;border-radius:14px;border:1.5px solid #e2dfd6;background:#fbfaf7;color:#1b2033;padding:0 14px;font-size:15.5px;box-shadow:none;transition:border-color .2s,box-shadow .2s,background .2s}
+.lgcard input:focus{outline:none;border-color:var(--lc);background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--lc) 18%,transparent)}
+.lgpw{position:relative}.lgpw input{padding-right:70px}.lgpw button{all:unset;position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:6px 10px;border-radius:10px;font-size:13px;font-weight:700;color:var(--lc);cursor:pointer}
+.lgbtn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;min-height:50px;line-height:50px;margin-top:6px;border-radius:16px;font-weight:800;font-size:16px;color:#fff;cursor:pointer;position:relative;overflow:hidden;
+ background:linear-gradient(135deg,var(--lc),color-mix(in srgb,var(--lc) 70%,#000));box-shadow:0 10px 22px -10px var(--lc);transition:transform .15s,box-shadow .2s,background .6s}
+.lgbtn:hover{transform:translateY(-1px);box-shadow:0 14px 26px -10px var(--lc)}.lgbtn:active{transform:translateY(1px)}
+.lgbtn::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);animation:lgshine 3.2s ease-in-out infinite}
+@keyframes lgshine{0%,60%{left:-60%}100%{left:130%}}
+.lgbtn[disabled]{opacity:.7;cursor:wait}.lgerr{color:#c2410c;min-height:20px;margin:10px 0 2px;font-size:13.5px}
+.lgfoot{text-align:center;color:#8a8fa3;font-size:12.5px;margin:14px 0 0}
+.lgcard.shake{animation:lgshake .4s}@keyframes lgshake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@media (prefers-reduced-motion:reduce){.lg2 *,.lg2 *::after{animation:none!important;transition:none!important}}`;document.head.appendChild(st)})();
+let LBR=null,LCO=null;
+try{LCO=localStorage.getItem("loginCo")}catch(e){}
+function loadBrands(){if(LBR)return;LBR=[];fetch("/api/brands").then(r=>r.json()).then(b=>{LBR=Array.isArray(b)?b:[];if(!S.me&&!guest)render()}).catch(()=>{})}
+const lbrand=()=>{const b=LBR||[];return b.find(x=>x.id===LCO)||b.find(x=>x.main)||{id:"",name:"Aadhav Consultancy",main:true,color:"#13306b",logo:LOGO_WIDE}};
+async function doLogin(){const lg=document.getElementById("lgin").value.trim(),pw=document.getElementById("lgpw").value,er=document.getElementById("lgerr"),bt=document.getElementById("lgbtn"),card=document.querySelector(".lgcard");
+ const bad=m=>{er.textContent=m;if(card){card.classList.remove("shake");void card.offsetWidth;card.classList.add("shake")}};
+ if(!lg||!pw)return bad("Enter your phone/email and password");
  bt.disabled=true;bt.textContent="Logging in…";er.textContent="";
- try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:lg,password:pw,pin:(document.getElementById("lgpin")||{}).value||""})});const j=await r.json().catch(()=>({}));
-  if(!r.ok){if(j.needPin){const w=document.getElementById("lgpinw");if(w){w.style.display="";const pi=document.getElementById("lgpin");if(pi){document.getElementById("lgpinl").textContent=(j.company||"Company")+" login PIN";if(!pi.value)pi.focus()}}}er.textContent=j.error||"Login failed";bt.disabled=false;bt.textContent="Log in";return}
+ try{const B=lbrand();const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:lg,password:pw,pin:(document.getElementById("lgpin")||{}).value||"",co:B.id||undefined})});const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(j.needPin){const w=document.getElementById("lgpinw");if(w){w.style.display="";const pi=document.getElementById("lgpin");if(pi){document.getElementById("lgpinl").textContent=(j.company||"Company")+" login PIN";if(!pi.value)pi.focus()}}}bad(j.error||"Login failed");bt.disabled=false;bt.textContent="Log in";return}
   applyState(j.state);view="dashboard";location.hash="dashboard";lastAct=Date.now();render();toast("Welcome, "+U(S.me).name)}
- catch(e){er.textContent="Can't reach the server. Check your internet.";bt.disabled=false;bt.textContent="Log in"}}
+ catch(e){bad("Can't reach the server. Check your internet.");bt.disabled=false;bt.textContent="Log in"}}
 async function logout(reason){try{await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:reason||"Manual logout"})})}catch(e){}
  S={...S,me:null};guest=null;close();applyTheme(null);location.hash="";render();
  if(reason)modal(`<h2>You were logged out</h2><p>${esc(reason)}. This is recorded in the login report.</p><button class="pri" data-a="close">OK</button>`)}
-function loginView(){
- return `<div class="login"><form class="loginbox" onsubmit="return false"><div class="loghead"><img src="${LOGO_WIDE}" alt="Aadhav Consultancy" width="520" height="147"><p class="mute" style="margin:6px 0 0">Sales CRM login</p></div>
+function loginView(){loadBrands();const all=(LBR||[]).slice(0,2),B=lbrand(),right=all.length>1&&B.id===all[1].id;
+ const keep={lg:(document.getElementById("lgin")||{}).value||"",pw:(document.getElementById("lgpw")||{}).value||""};
+ setTimeout(()=>{const a=document.getElementById("lgin"),b=document.getElementById("lgpw");if(a&&keep.lg)a.value=keep.lg;if(b&&keep.pw)b.value=keep.pw},0);
+ const logo=B.main?`<img src="${LOGO_WIDE}" alt="${esc(B.name)}" style="max-height:110px">`:`<img class="sq" src="${esc(B.logo||"")}" alt="${esc(B.name)}">`;
+ return `<div class="lg2" style="--lc:${esc(B.color||"#13306b")}"><span class="blob b1"></span><span class="blob b2"></span><form class="lgcard loginbox" onsubmit="return false">
+ ${all.length>1?`<div class="lgsw ${right?"right":""}" role="tablist" aria-label="Choose company"><span class="knob"></span>${all.map(c=>`<button type="button" role="tab" aria-selected="${c.id===B.id}" class="${c.id===B.id?"on":""}" data-lco="${esc(c.id)}"><img src="${esc(c.main?"/img/aadhav-round.jpg":c.logo)}" alt="">${esc(c.short||c.name)}</button>`).join("")}</div>`:""}
+ <div class="lglogo" key="${esc(B.id)}">${logo}</div>${B.main?"":`<div class="lgname">${esc(B.name)}</div>`}<p class="lgsub">Sales CRM login</p>
  <label for="lgin">Phone number or email</label><input id="lgin" autocomplete="username" inputmode="email" placeholder="98400 12345 or name@company.in">
- <label for="lgpw">Password</label><div class="row" style="flex-wrap:nowrap"><input id="lgpw" type="password" autocomplete="current-password"><button type="button" class="ghost" data-a="showpw" style="min-height:44px">Show</button></div>
- <div id="lgpinw" style="display:none"><label for="lgpin" id="lgpinl">Company login PIN</label><input id="lgpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)"></div>
- <p id="lgerr" class="red" style="min-height:20px;margin:10px 0"></p><button id="lgbtn" class="pri" style="width:100%" data-a="dologin">Log in</button>
- <p class="mute" style="font-size:13px;margin:14px 0 0">Forgot your password? Ask your admin to reset it.</p></form></div>`}
+ <label for="lgpw">Password</label><div class="lgpw"><input id="lgpw" type="password" autocomplete="current-password"><button type="button" data-a="showpw">Show</button></div>
+ <div id="lgpinw" style="display:none"><label for="lgpin" id="lgpinl">Company login PIN</label><input id="lgpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"></div>
+ <p id="lgerr" class="lgerr" role="alert"></p><button id="lgbtn" class="lgbtn" data-a="dologin">Log in</button>
+ <p class="lgfoot">Forgot your password? Ask your admin to reset it.</p></form></div>`}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-lco]");if(!b||S.me)return;e.preventDefault();LCO=b.dataset.lco;try{localStorage.setItem("loginCo",LCO)}catch(x){}render()});
 const NAV_LIM={"Admin":[["dashboard","Dashboard"],["new-leads","New leads"],["leads","Leads"],["followups","Follow-ups"],["main-access","Aadhav panel"],["users","Users"],["profile","Profile"]],
  "Sales Manager":[["dashboard","Dashboard"],["new-leads","New leads"],["leads","Leads"],["followups","Follow-ups"],["main-access","Aadhav panel"],["profile","Profile"]],
  "Sales Worker":[["dashboard","Dashboard"],["new-leads","New leads"],["my-leads","My leads"],["followups","Follow-ups"],["main-access","Aadhav panel"],["profile","Profile"]],
