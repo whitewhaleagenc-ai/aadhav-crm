@@ -1200,7 +1200,7 @@ async function regAct(type,data,id){const j=await api(type,data,{keepModal:true,
 /* ---------- profile: company login PIN (connected company admin) ---------- */
 (()=>{const base=VIEWS.profile;VIEWS.profile=me=>{let x=base(me);if(!LIM()||guest||me.role!=="Admin")return x;
  if(rootAdmin)return x+`<div class="card" style="max-width:620px;margin-top:18px"><h2>Company login PIN</h2><p class="mute" style="margin:0">${BR().hasPin?"🔒 A login PIN is set":"No login PIN set"}. Only ${esc(BR().name)}'s own admin can set or change it.</p></div>`;
- return x+`<div class="card" style="max-width:620px;margin-top:18px"><h2>Company login PIN</h2><p class="mute" style="margin:2px 0 6px;font-size:13.5px">${BR().hasPin?"🔒 <b>PIN is on.</b> Everyone at "+esc(BR().name)+" enters it at login, after their password.":"Set a 4–6 digit PIN. Everyone at "+esc(BR().name)+" (website and phone app) will need it to log in."} Changing the PIN logs everyone else out.</p>
+ return x+`<div class="card" style="max-width:620px;margin-top:18px"><h2>Company login PIN</h2><p class="mute" style="margin:2px 0 6px;font-size:13.5px">${BR().hasPin?"🔒 <b>PIN is on.</b> Everyone at "+esc(BR().name)+" enters it at login, and Aadhav's admin needs it to open your panel.":"Set a 4–6 digit PIN. Everyone at "+esc(BR().name)+" (website and phone app) will need it to log in, and Aadhav's admin will need it to open your panel."} Changing the PIN logs everyone else out.</p>
  <div class="row"><div style="flex:1;min-width:160px"><label for="cpin">${BR().hasPin?"New PIN":"PIN"}</label><input id="cpin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"></div><div style="flex:1;min-width:160px"><label for="cpin2">Repeat PIN</label><input id="cpin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"></div></div>
  <p id="cpine" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="pinsave">${BR().hasPin?"Change PIN":"Set PIN"}</button>${BR().hasPin?'<button class="ghost" data-y="pinoff">Remove PIN</button>':""}</div></div>`}})();
 
@@ -1298,6 +1298,18 @@ function regBtn(l){if(LIM()||guest||l.status!=="Converted")return "";const r=reg
 {const base=VIEWS.dashboard;VIEWS.dashboard=me=>{if(LIM()||guest)return base(me);
  const mine=l=>me.role!=="Sales Worker"||l.assigned===me.id,conv=S.leads.filter(l=>l.status==="Converted"&&mine(l)),todo=conv.filter(l=>{const r=regOf(l.id);return !r||r.pay!=="Paid"});
  return (todo.length?`<div class="card" style="margin-bottom:16px;border:2px solid #25d366;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:28px">📲</span><div style="flex:1;min-width:200px"><b>${todo.length} converted lead${todo.length===1?"":"s"} waiting for the payment QR</b><div class="mute" style="font-size:13px">${todo.slice(0,4).map(l=>esc(l.name)).join(", ")}${todo.length>4?"…":""}</div></div><a href="#regs" class="wa" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:14px;text-decoration:none;font-weight:700">Open Registrations</a></div>`:"")+base(me)}}
+
+/* ---------- v5.3: opening a connected company (e.g. Crescora) from the main panel needs that company's PIN ---------- */
+{const _sw=switchCo;switchCo=co=>{const B=BRANDS[co];if(co===CO||!B)return;
+ if(!B.main&&B.hasPin){const sel=document.getElementById("cosw");if(sel)sel.value=CO;
+  return modal(`<h2>🔒 ${esc(B.name)} PIN</h2><p class="mute">${esc(B.name)} has set a login PIN. Enter it to open their panel.</p><label for="swpin">PIN</label><input id="swpin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"><p id="swerr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="swgo" data-co="${esc(co)}">Open ${esc(B.name)}</button><button class="ghost" data-a="close">Cancel</button></div>`)}
+ return _sw(co)}}
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="swgo"]');if(!b)return;const co=b.dataset.co,pin=(document.getElementById("swpin")||{}).value||"";
+ const er=m=>{const x=document.getElementById("swerr");if(x)x.textContent=m};if(!/^\d{4,6}$/.test(pin))return er("Enter the 4–6 digit PIN");
+ const j=await api("switchCompany",{co,pin},{noRender:true,err:er});if(!j)return;F={q:"",status:"",worker:"",source:""};calUser=null;calMonth=0;view="dashboard";location.hash="dashboard";render()});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="swpin"){const b=document.querySelector('[data-y="swgo"]');if(b)b.click()}});
+/* Crescora admin: reminder on the dashboard until the PIN is set */
+{const base=VIEWS.dashboard;VIEWS.dashboard=me=>(LIM()&&!guest&&!rootAdmin&&me.role==="Admin"&&!BR().hasPin?`<div class="card" style="margin-bottom:16px;border:2px solid var(--blue);display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:26px">🔒</span><div style="flex:1;min-width:200px"><b>Set your company login PIN</b><div class="mute" style="font-size:13px">With a PIN, your team needs it to log in, and Aadhav's admin can't open your panel without it.</div></div><a href="#profile" class="pri" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:14px;text-decoration:none;font-weight:700;color:#fff">Set PIN</a></div>`:"")+base(me)}
 }
 </script>
 </body>
