@@ -1224,8 +1224,8 @@ VIEWS.quotes=me=>{const Q=S.quotes||[];if(!QED){const s=Q.find(x=>x.id===QSEL);Q
  <button class="ghost" style="margin-top:8px" data-y="qrow+">+ Add item</button>
  <div class="row" style="margin-top:12px;align-items:flex-start"><div style="min-width:140px"><label for="qf_disc">Discount (₹)</label><input id="qf_disc" data-qf="disc" inputmode="decimal" value="${q.disc||0}"></div><div style="min-width:120px"><label for="qf_gst">GST</label><select id="qf_gst" data-qf="gst">${[0,5,12,18,28].map(g=>`<option value="${g}" ${+q.gst===g?"selected":""}>${g}%</option>`).join("")}</select></div><div id="qtots" style="flex:1">${qTotalsHtml(q)}</div></div>
  <label for="qf_terms">Terms & notes</label><textarea id="qf_terms" data-qf="terms" rows="3">${esc(q.terms||"")}</textarea>
- <p id="qerr" class="red" style="min-height:18px;margin:8px 0"></p><div class="row"><button class="pri" data-y="qsave">💾 Save</button><button class="ghost" data-y="qprint">🖨 Print / PDF</button><button class="wa" data-y="qwa">📲 Send on WhatsApp</button></div>
- <p class="mute" style="font-size:12.5px;margin:8px 0 0">Print / PDF → choose "Save as PDF" to get the file, then attach it in WhatsApp if needed.</p></div></div>`};
+ <p id="qerr" class="red" style="min-height:18px;margin:8px 0"></p><div class="row"><button class="pri" data-y="qsave">💾 Save</button><button class="wa" data-y="qwa">📲 Send PDF on WhatsApp</button><button class="ghost" data-y="qpdf">⬇ Download PDF</button><button class="ghost" data-y="qprint">🖨 Print</button></div>
+ <p class="mute" style="font-size:12.5px;margin:8px 0 0">On a phone, "Send PDF on WhatsApp" attaches the PDF file itself. On a computer, WhatsApp opens with the message and a link to the PDF (the client taps it to open the PDF).</p></div></div>`};
 document.addEventListener("input",e=>{if(!QED||view!=="quotes")return;const t=e.target,q=QED.q;
  if(t.dataset.qf){q[t.dataset.qf]=t.dataset.qf==="gst"?+t.value:t.value}else if(t.dataset.qfr){q.from[t.dataset.qfr]=t.value}
  else if(t.dataset.qi!==undefined){const i=q.items[+t.dataset.qi];if(!i)return;i[t.dataset.k]=t.dataset.k==="d"?t.value:t.value.replace(/[^\d.]/g,"");const a=document.getElementById("qa_"+t.dataset.qi);if(a)a.textContent=inr((+i.qty||0)*(+i.rate||0))}else return;
@@ -1278,9 +1278,9 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
   case "qdelgo":{const j=await api("quoteDel",{id:QED.id},{noRender:true});if(j){QSEL=null;QED=null;render()}return}
   case "qprint":{if(!QED.q.client)return toast("Enter the client name first");let p=document.getElementById("qprint");if(!p){p=document.createElement("div");p.id="qprint";document.body.appendChild(p)}
    p.innerHTML=qPrintHtml(QED.q,QED.num);const t=document.title;document.title=(QED.num||"Quotation")+" - "+(QED.q.client||"");window.print();document.title=t;return}
-  case "qwa":{const q=QED.q;if(!q.client)return toast("Enter the client name first");if(!q.phone)return toast("Enter the client's WhatsApp number");
-   if(!QED.id){const w=window.open("about:blank","_blank");const j=await qSave();if(!j){if(w)w.close();return}const u=waLink(QED.q.phone,qWaText(QED.q,QED.num));if(w)w.location.href=u;else location.href=u;return}
-   return openWA(q.phone,qWaText(q,QED.num))}
+  case "qwa":return qSendPdf();
+  case "qpdf":{if(!QED.q.client)return toast("Enter the client name first");const w=window.open("about:blank","_blank");const j=await qSave();if(!j){if(w)w.close();return}
+   const u=qPdfUrl()+"?download=1";if(w)w.location.href=u;else location.href=u;return}
  }});
 
 /* ---------- v5.1: open the registration right after converting; source tabs on the leads page ---------- */
@@ -1310,6 +1310,18 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="s
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.id==="swpin"){const b=document.querySelector('[data-y="swgo"]');if(b)b.click()}});
 /* Crescora admin: reminder on the dashboard until the PIN is set */
 {const base=VIEWS.dashboard;VIEWS.dashboard=me=>(LIM()&&!guest&&!rootAdmin&&me.role==="Admin"&&!BR().hasPin?`<div class="card" style="margin-bottom:16px;border:2px solid var(--blue);display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:26px">🔒</span><div style="flex:1;min-width:200px"><b>Set your company login PIN</b><div class="mute" style="font-size:13px">With a PIN, your team needs it to log in, and Aadhav's admin can't open your panel without it.</div></div><a href="#profile" class="pri" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:14px;text-decoration:none;font-weight:700;color:#fff">Set PIN</a></div>`:"")+base(me)}
+
+/* ---------- quotation as a real PDF ---------- */
+const qPdfUrl=()=>{const s=(S.quotes||[]).find(x=>x.id===QED.id);return s&&s.token?`${location.origin}/quote/${s.token}.pdf`:""};
+const qFile=()=>`${QED.num||"Quotation"} ${(QED.q.client||"").replace(/[^\w\- ]+/g,"")}`.trim()+".pdf";
+async function qSendPdf(){const q=QED.q;if(!q.client)return toast("Enter the client name first");
+ const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent),canFiles=mobile&&navigator.canShare&&navigator.share;
+ let w=null;if(!canFiles){if(!q.phone)return toast("Enter the client's WhatsApp number");w=window.open("about:blank","_blank")}
+ const j=await qSave();if(!j){if(w)w.close();return}const url=qPdfUrl();if(!url){if(w)w.close();return toast("Save failed – try again")}
+ if(canFiles){try{const blob=await (await fetch(url)).blob(),file=new File([blob],qFile(),{type:"application/pdf"});
+   if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:qFile(),text:`Quotation ${QED.num} – ${q.client}`});return}}catch(e){if(e&&e.name==="AbortError")return}
+  if(!q.phone)return toast("Enter the client's WhatsApp number");location.href=waLink(q.phone,qWaText(q,QED.num)+`\n\n📄 Quotation PDF: ${url}`);return}
+ const u=waLink(q.phone,qWaText(q,QED.num)+`\n\n📄 Quotation PDF: ${url}`);if(w){w.location.href=u;try{w.opener=null}catch(x){}}else location.href=u}
 }
 </script>
 </body>
