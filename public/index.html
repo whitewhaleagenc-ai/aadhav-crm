@@ -131,7 +131,7 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:middle}tr.mi
 <script>
 {
 const STATUSES=["New","Interested","Call back","Busy","Not reachable","Not interested","Converted"];
-const SOURCES=["WhatsApp","Facebook","Instagram","Walk-in","Phone call","Referral","Website","Manual"];const nv=id=>{const e=document.getElementById(id);return e?e.value.trim():""};function leadForm_v1(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!=="Paused"),t=new Date(Date.now()+864e5);t.setHours(11,0,0,0);const dv=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,16),h=(id,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${id}">${lab}</label>${inner}</div>`;return `<h2>Add lead manually</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">For walk-ins, phone enquiries, referrals and other leads that don't come in by themselves.</p><div class="row">${h("nn","Customer name *",'<input id="nn" autocomplete="off">')}${h("np","Phone *",'<input id="np" inputmode="tel" value="+91 " oninput="dupChk()">')}</div><p id="ndup" style="margin:4px 0 0;font-size:13px"></p><div class="row">${h("ne","Email",'<input id="ne" type="email" placeholder="name@example.com">')}${h("nc","City",'<input id="nc">')}</div><div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Walk-in"?"selected":""}>${x}</option>`).join("")}</select>`)}${h("ncp","Campaign",`<select id="ncp"><option value="">None</option>${cps.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>`)}</div><label for="nreq">Interested in / requirement</label><input id="nreq" placeholder="e.g. Home loan, 25 lakh"><div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Follow-up on</label><input id="nfu" type="datetime-local" value="${dv}"></div></div><label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select><label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}function dupChk_v1(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,"").slice(-10),l=p.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===p);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc((S.users.find(u=>u.id===l.assigned)||{}).name||""):""})`:""}function leadData_v1(){const st=nv("nst"),f=nv("nfu");return {name:nv("nn"),phone:nv("np"),email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
+const SOURCES=["Manual","Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","LinkedIn","Open source","Google","WhatsApp","Facebook","Instagram","Walk-in","Phone call","Referral","Website"];const nv=id=>{const e=document.getElementById(id);return e?e.value.trim():""};function leadForm_v1(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!=="Paused"),t=new Date(Date.now()+864e5);t.setHours(11,0,0,0);const dv=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,16),h=(id,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${id}">${lab}</label>${inner}</div>`;return `<h2>Add lead manually</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">For walk-ins, phone enquiries, referrals and other leads that don't come in by themselves.</p><div class="row">${h("nn","Customer name *",'<input id="nn" autocomplete="off">')}${h("np","Phone *",'<input id="np" inputmode="tel" value="+91 " oninput="dupChk()">')}</div><p id="ndup" style="margin:4px 0 0;font-size:13px"></p><div class="row">${h("ne","Email",'<input id="ne" type="email" placeholder="name@example.com">')}${h("nc","City",'<input id="nc">')}</div><div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Walk-in"?"selected":""}>${x}</option>`).join("")}</select>`)}${h("ncp","Campaign",`<select id="ncp"><option value="">None</option>${cps.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>`)}</div><label for="nreq">Interested in / requirement</label><input id="nreq" placeholder="e.g. Home loan, 25 lakh"><div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Follow-up on</label><input id="nfu" type="datetime-local" value="${dv}"></div></div><label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select><label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}function dupChk_v1(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,"").slice(-10),l=p.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===p);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc((S.users.find(u=>u.id===l.assigned)||{}).name||""):""})`:""}function leadData_v1(){const st=nv("nst"),f=nv("nfu");return {name:nv("nn"),phone:nv("np"),email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
 const today=new Date();const at=(h,m,d=0)=>{const x=new Date(today);x.setDate(x.getDate()+d);x.setHours(h,m,0,0);return x.getTime()};
@@ -179,8 +179,8 @@ const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Call bac
 async function doLogin(){const lg=document.getElementById("lgin").value.trim(),pw=document.getElementById("lgpw").value,er=document.getElementById("lgerr"),bt=document.getElementById("lgbtn");
  if(!lg||!pw){er.textContent="Enter your phone/email and password";return}
  bt.disabled=true;bt.textContent="Logging in…";er.textContent="";
- try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:lg,password:pw})});const j=await r.json().catch(()=>({}));
-  if(!r.ok){er.textContent=j.error||"Login failed";bt.disabled=false;bt.textContent="Log in";return}
+ try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:lg,password:pw,pin:(document.getElementById("lgpin")||{}).value||""})});const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(j.needPin){const w=document.getElementById("lgpinw");if(w){w.style.display="";const pi=document.getElementById("lgpin");if(pi){document.getElementById("lgpinl").textContent=(j.company||"Company")+" login PIN";if(!pi.value)pi.focus()}}}er.textContent=j.error||"Login failed";bt.disabled=false;bt.textContent="Log in";return}
   applyState(j.state);view="dashboard";location.hash="dashboard";lastAct=Date.now();render();toast("Welcome, "+U(S.me).name)}
  catch(e){er.textContent="Can't reach the server. Check your internet.";bt.disabled=false;bt.textContent="Log in"}}
 async function logout(reason){try{await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:reason||"Manual logout"})})}catch(e){}
@@ -190,6 +190,7 @@ function loginView(){
  return `<div class="login"><form class="loginbox" onsubmit="return false"><div class="loghead"><img src="${LOGO_WIDE}" alt="Aadhav Consultancy" width="520" height="147"><p class="mute" style="margin:6px 0 0">Sales CRM login</p></div>
  <label for="lgin">Phone number or email</label><input id="lgin" autocomplete="username" inputmode="email" placeholder="98400 12345 or name@company.in">
  <label for="lgpw">Password</label><div class="row" style="flex-wrap:nowrap"><input id="lgpw" type="password" autocomplete="current-password"><button type="button" class="ghost" data-a="showpw" style="min-height:44px">Show</button></div>
+ <div id="lgpinw" style="display:none"><label for="lgpin" id="lgpinl">Company login PIN</label><input id="lgpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)"></div>
  <p id="lgerr" class="red" style="min-height:20px;margin:10px 0"></p><button id="lgbtn" class="pri" style="width:100%" data-a="dologin">Log in</button>
  <p class="mute" style="font-size:13px;margin:14px 0 0">Forgot your password? Ask your admin to reset it.</p></form></div>`}
 const NAV_LIM={"Admin":[["dashboard","Dashboard"],["new-leads","New leads"],["leads","Leads"],["followups","Follow-ups"],["main-access","Aadhav panel"],["users","Users"],["profile","Profile"]],
@@ -312,7 +313,7 @@ function historyView(me,id){const l=L(id),cs=S.calls.filter(c=>c.lead===id).sort
  ${l.answers?l.answers.map(x=>`<tr><td class="mute">${esc(x.q)}</td><td>${esc(x.a)} <span class="mute" style="font-size:12px">(ad form)</span></td></tr>`).join(""):""}<tr><td class="mute">Assigned to</td><td>${esc(U(l.assigned).name)}</td></tr><tr><td class="mute">Next follow-up</td><td class="${l.follow&&l.follow<Date.now()?"red":""}">${l.follow?fmtDT(l.follow):"—"}</td></tr>
  <tr><td class="mute">Total calls</td><td>${cs.length} · ${dur(cs.reduce((a,c)=>a+c.dur,0))} talk</td></tr></tbody></table>
  ${LIM()?`<button class="pri" style="margin-top:12px" data-upd="${l.id}">Update lead</button>`:""}${!guest&&!LIM()?`<button class="pri" style="margin-top:12px" data-call="${l.id}">📞 Call ${esc(l.name.split(" ")[0])}</button>`:""}${canEdit()?` <button class="ghost" style="margin-top:12px" data-x="ledit" data-id="${l.id}">✏️ Edit lead</button>`:""}
- ${canDel("lead")?`<div style="margin-top:12px">${delB("lead",l.id,l.name).replace(">🗑<",">🗑 Delete lead<")}</div>`:""}<h3 style="margin-top:18px">Add a note</h3><textarea id="hnote" rows="3" placeholder="Customer discussion, feedback or update" style="margin-top:8px"></textarea><p id="hnerr" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-a="addnote" data-id="${l.id}">Save note</button></div>
+ ${regBox(l)}${canDel("lead")?`<div style="margin-top:12px">${delB("lead",l.id,l.name).replace(">🗑<",">🗑 Delete lead<")}</div>`:""}<h3 style="margin-top:18px">Add a note</h3><textarea id="hnote" rows="3" placeholder="Customer discussion, feedback or update" style="margin-top:8px"></textarea><p id="hnerr" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-a="addnote" data-id="${l.id}">Save note</button></div>
  <div class="card"><h2 style="margin-bottom:8px">Call history and notes</h2><ul class="feed">${items.map(x=>x.k==="call"?`<li><div class="row"><b>Call</b> ${stPill(x.c.status)}<span class="sp"></span><span class="mute" style="font-size:12.5px">${fmtDT(x.t)} · ${esc(U(x.c.worker).name)}</span>${delB("call",x.c.id,"Call · "+fmtDT(x.t))}</div><div style="margin-top:6px">${player(x.c)}</div></li>`
   :`<li><div class="row"><b>Note</b><span class="sp"></span><span class="mute" style="font-size:12.5px">${fmtDT(x.t)} · ${esc(U(x.n.by).name)}</span>${x.n.n?delB("note",x.n.n,x.n.text.slice(0,60)):""}</div><div style="margin-top:4px">${esc(x.n.text)}</div></li>`).join("")||'<li class="mute">No calls or notes yet</li>'}</ul></div></div>`}
 function leaveView(me){const mine=S.leaves.filter(x=>x.u===me.id).sort((a,b)=>b.t-a.t),canApprove=me.role!=="Sales Worker";
@@ -1097,6 +1098,188 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-call],[dat
    const ids=[...SEL];return api("bulkAssign",{ids,to}).then(r=>{if(r){SEL.clear();render()}})}
   case "callnoapp":{e.stopPropagation();close();return startCall(d.id)}
  }},true);
+/* ---------- v5: Registrations (payment QR → paid → interview → meeting link), company login PIN, UPI settings, quotations ---------- */
+(()=>{const st=document.createElement("style");st.textContent=`.box:has(.wide){width:min(780px,100%)}
+.stage{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--blue2);color:var(--blue)}
+.stage.wait{background:light-dark(#fff3d6,#3d3218);color:light-dark(#8a5a00,#f3c66b)}.stage.ok{background:light-dark(#dcf5e6,#173826);color:light-dark(#17703f,#7fdca6)}.stage.bad{background:light-dark(#fde4e1,#3d2220);color:var(--coral)}
+.regsec{border-top:1.5px solid light-dark(#e3e0f0,#2f2b40);padding-top:14px;margin-top:14px}.regsec h3{margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.regsec .num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px}
+.regsec.done .num{background:#2f9e44}.regsec.lock{opacity:.55}.regbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.regbtns button,.regbtns a{min-height:40px}
+.wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important}.tl{list-style:none;margin:6px 0 0;padding:0;font-size:13px}.tl li{padding:5px 0;border-bottom:1px dashed light-dark(#e3e0f0,#2f2b40)}
+.regtabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.regtabs button{min-height:36px;padding:4px 14px}.regtabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.qgrid{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:18px}@media(max-width:900px){.qgrid{grid-template-columns:1fr}}
+.qitems td{padding:4px}.qitems input{min-height:38px}.qitems .n{width:90px}.qtot{margin-left:auto;max-width:320px}.qtot td{padding:4px 8px}.qtot tr:last-child td{font-weight:800;font-size:17px}
+.qlist li{padding:10px;border-radius:14px;cursor:pointer;list-style:none}.qlist li:hover,.qlist li.on{background:var(--blue2)}.qlist{margin:0;padding:0}
+#qprint{display:none}
+@media print{body>*:not(#qprint){display:none!important}#qprint{display:block!important;color:#000;background:#fff;font:13px/1.45 Arial,sans-serif;padding:0}
+ @page{size:A4;margin:14mm}}
+#qprint .qh{display:flex;justify-content:space-between;gap:20px;border-bottom:3px solid var(--qc,#b8862b);padding-bottom:12px}#qprint h1{font-size:26px;margin:0;color:var(--qc,#b8862b);letter-spacing:.04em}
+#qprint table.it{width:100%;border-collapse:collapse;margin-top:16px}#qprint table.it th{background:#f3efe6;text-align:left;padding:8px;border-bottom:2px solid #ccc}#qprint table.it td{padding:8px;border-bottom:1px solid #e3e3e3;vertical-align:top}
+#qprint .r,#qprint th.r{text-align:right}#qprint .tot{margin-left:auto;margin-top:10px;width:280px;border-collapse:collapse}#qprint .tot td{padding:5px 8px}#qprint .tot tr.g td{border-top:2px solid #333;font-weight:800;font-size:16px}
+#qprint .box2{display:flex;justify-content:space-between;gap:20px;margin-top:14px}#qprint .lbl{color:#666;font-size:11px;text-transform:uppercase;letter-spacing:.05em}#qprint img{width:60px;height:60px;border-radius:12px}`;document.head.appendChild(st)})();
+
+const isMgr=()=>{if(!S||!S.me||guest)return false;const r=U(S.me).role;return r==="Admin"||r==="Sales Manager"};
+const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+const waLink=(phone,text)=>{let d=String(phone||"").replace(/\D/g,"");if(d.length===10)d="91"+d;return `https://wa.me/${d}?text=${encodeURIComponent(text)}`};
+const openWA=(phone,text)=>{const u=waLink(phone,text),w=window.open(u,"_blank");if(w)try{w.opener=null}catch(x){}else location.href=u};
+const regOf=lid=>(S.regs||[]).find(r=>r.lead===lid);
+const regById=id=>(S.regs||[]).find(r=>r.id===id);
+const payUrl=r=>`${location.origin}/pay/${r.token}`;
+const IVS=["Scheduled","Rescheduled","Attended","Selected","Rejected","No show","Cancelled"];
+const toLocalInput=t=>{if(!t)return "";const d=new Date(t);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+function regStage(r){
+ if(r.iv&&["Selected","Rejected","No show","Cancelled","Attended"].includes(r.iv.status))return [r.iv.status==="Attended"?"Interview attended":r.iv.status,r.iv.status==="Selected"||r.iv.status==="Attended"?"ok":"bad"];
+ if(r.iv)return ["Interview "+r.iv.status.toLowerCase()+" · "+fmtDT(r.iv.at),""];
+ if(r.doneAt)return ["Schedule interview","wait"];
+ if(r.pay==="Paid")return ["Finish registration","wait"];
+ if(r.pay==="QR sent")return ["Waiting for payment","wait"];
+ return [r.amount?"Send payment QR":"Enter amount","wait"]}
+const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${esc(t)}</span>`};
+
+/* nav */
+(()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
+ add(NAV.Admin,"regs","Registrations","leads");add(NAV["Sales Manager"],"regs","Registrations","leads");add(NAV["Sales Worker"],"regs","Registrations","my-leads");
+ add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups")})();
+
+/* ---------- lead page: registration box ---------- */
+function regBox(l){if(LIM()||guest)return "";const r=regOf(l.id);
+ if(r)return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration ${stageTag(r)}</h3><div class="mute" style="font-size:13px">${[r.job,r.country,r.amount?inr(r.amount):""].filter(Boolean).map(esc).join(" · ")||"Details not added yet"}</div><button class="pri" style="margin-top:10px" data-y="regopen" data-id="${esc(r.id)}">Open registration</button></div>`;
+ if(l.status==="Converted")return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration</h3><p class="mute" style="margin:0;font-size:13px">This lead is converted. Start the registration to send the payment QR and schedule the interview.</p><button class="pri" style="margin-top:10px" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button></div>`;
+ return ""}
+
+/* ---------- registrations page ---------- */
+let RT="all";
+VIEWS.regs=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id);
+ const tabs=[["all","All"],["pay","Payment pending",r=>r.pay!=="Paid"],["paid","Paid – finish registration",r=>r.pay==="Paid"&&!r.doneAt],["iv","Interview to schedule",r=>r.doneAt&&!r.iv],["sch","Interview scheduled",r=>r.iv&&["Scheduled","Rescheduled"].includes(r.iv.status)],["sel","Selected",r=>r.iv&&r.iv.status==="Selected"]];
+ const f=(tabs.find(t=>t[0]===RT)||tabs[0])[2],rows=f?all.filter(f):all;
+ const conv=S.leads.filter(l=>l.status==="Converted"&&!regOf(l.id));
+ return `<p class="mute" style="margin:0 0 14px">When a lead is marked <b>Converted</b>, its registration starts here: enter the amount → send the payment QR on WhatsApp → mark paid → finish registration → schedule the interview → send the meeting link to the client.${me.role==="Admin"&&!S.settings.upi?` <b class="red">Add the company UPI ID in Settings first.</b>`:""}</p>
+ <div class="regtabs">${tabs.map(([k,t,fn])=>`<button class="ghost ${k===RT?"on":""}" data-y="regtab" data-k="${k}">${t} (${fn?all.filter(fn).length:all.length})</button>`).join("")}</div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Candidate</th><th>Job / country</th><th>Amount</th><th>Payment</th><th>Interview</th><th>Next step</th><th></th></tr></thead><tbody>
+ ${rows.map(r=>{const l=L(r.lead);return `<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.phone)} · ${esc(l.id)}</span></td><td>${esc(r.job||"—")}<br><span class="mute">${esc(r.country||"")}</span></td><td>${r.amount?inr(r.amount):"—"}</td>
+ <td>${r.pay==="Paid"?`<span class="stage ok">Paid</span><br><span class="mute" style="font-size:12px">${fmtDT(r.paidAt)}</span>`:r.pay==="QR sent"?`<span class="stage wait">QR sent</span><br><span class="mute" style="font-size:12px">${fmtDT(r.qrAt)}</span>`:'<span class="mute">Not sent</span>'}</td>
+ <td>${r.iv?`${esc(r.iv.client)}<br><span class="mute" style="font-size:12px">${fmtDT(r.iv.at)} · ${esc(r.iv.status)}</span>`:"—"}</td><td>${stageTag(r)}</td><td><button class="pri" data-y="regopen" data-id="${esc(r.id)}">Open</button></td></tr>`}).join("")||`<tr><td colspan="7" class="mute">Nothing here yet</td></tr>`}</tbody></table></div>
+ ${conv.length?`<div class="card" style="margin-top:16px"><h2>Converted leads without a registration</h2><ul class="feed">${conv.map(l=>`<li><div class="row"><b>${esc(l.name)}</b><span class="mute">${esc(l.phone)}</span><span class="sp"></span><button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button></div></li>`).join("")}</ul></div>`:""}`};
+
+function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead),mgr=isMgr(),paid=r.pay==="Paid",iv=r.iv||{},upi=S.settings.upi;
+ const sec=(n,title,done,lock,body)=>`<div class="regsec ${done?"done":""} ${lock?"lock":""}"><h3><span class="num">${done?"✓":n}</span>${title}</h3>${body}</div>`;
+ modal(`<div class="wide"><div class="row"><h2 style="margin:0">Registration · ${esc(l.name)}</h2><span class="sp"></span>${stageTag(r)}</div>
+ <p class="mute" style="margin:4px 0 0;font-size:13px">${esc(r.id)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""} · started ${fmtDT(r.created)}</p>
+ ${sec(1,"Registration details",!!r.amount,false,`<div class="row"><div style="flex:2;min-width:180px"><label for="rjob">Job / position</label><input id="rjob" value="${esc(r.job)}" placeholder="e.g. Electrician"></div><div style="flex:1;min-width:140px"><label for="rcty">Country / city</label><input id="rcty" value="${esc(r.country)}" placeholder="e.g. Dubai"></div><div style="flex:1;min-width:130px"><label for="ramt">Amount (₹)</label><input id="ramt" inputmode="numeric" value="${r.amount||""}" ${paid?"disabled":""} oninput="this.value=this.value.replace(/\\D/g,'')"></div></div>
+  <div class="regbtns"><button class="ghost" data-y="regsave" data-id="${r.id}">Save details</button></div>`)}
+ ${sec(2,"Payment QR on WhatsApp",paid,!r.amount,`${!upi?`<p class="red" style="margin:0 0 6px">The company UPI ID is not set. ${U(S.me).role==="Admin"?'Add it in <a href="#settings" data-y="closego">Settings</a>.':"Ask the admin to add it in Settings."}</p>`:""}
+  <p class="mute" style="margin:0;font-size:13.5px">${paid?`Paid ${inr(r.amount)} · ${fmtDT(r.paidAt)}${r.paidRef?" · Ref "+esc(r.paidRef):""} · marked by ${esc(r.paidBy)}`:r.pay==="QR sent"?`QR sent ${fmtDT(r.qrAt)} – waiting for payment.`:`The candidate gets a link with the UPI QR for ${r.amount?inr(r.amount):"the amount"}, payable to ${esc(S.settings.upiName||BR().name)}.`}</p>
+  <div class="regbtns">${!paid?`<button class="wa" data-y="paywa" data-id="${r.id}">📲 Send payment QR on WhatsApp</button><button class="ghost" data-y="paycopy" data-id="${r.id}">Copy payment link</button>`:""}<a class="ghost" href="${esc(payUrl(r))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--ink)">View QR page</a></div>
+  ${mgr&&!paid?`<div class="row" style="margin-top:10px"><div style="flex:1;min-width:200px"><label for="pref">Payment reference / UTR (optional)</label><input id="pref" placeholder="12-digit UPI reference"></div><button class="pri" style="align-self:flex-end" data-y="paymark" data-id="${r.id}">✓ Mark as paid</button></div>`:""}
+  ${mgr&&paid&&!r.doneAt?`<div class="regbtns"><button class="ghost" data-y="payundo" data-id="${r.id}">Undo paid</button></div>`:""}`)}
+ ${sec(3,"Finish registration",!!r.doneAt,!paid,r.doneAt?`<p class="mute" style="margin:0;font-size:13.5px">Finished ${fmtDT(r.doneAt)}.</p>`:mgr?`<p class="mute" style="margin:0;font-size:13.5px">After checking the payment, finish the registration.</p><div class="regbtns"><button class="pri" data-y="regdone" data-id="${r.id}" ${paid?"":"disabled"}>Finish registration</button></div>`:'<p class="mute" style="margin:0;font-size:13.5px">The admin or manager finishes the registration after the payment.</p>')}
+ ${sec(4,"Interview schedule & meeting link",!!(r.iv&&["Attended","Selected"].includes(iv.status)),!r.doneAt,mgr&&r.doneAt?`<div class="row"><div style="flex:1;min-width:200px"><label for="ivat">Date and time</label><input id="ivat" type="datetime-local" value="${toLocalInput(iv.at)}"></div><div style="flex:1;min-width:160px"><label for="ivst">Status</label><select id="ivst">${IVS.map(s=>`<option ${s===(iv.status||"Scheduled")?"selected":""}>${s}</option>`).join("")}</select></div></div>
+  <div class="row"><div style="flex:1;min-width:200px"><label for="ivcl">Client / company</label><input id="ivcl" value="${esc(iv.client||"")}" placeholder="e.g. Al Noor Contracting LLC"></div><div style="flex:1;min-width:200px"><label for="ivph">Client WhatsApp</label><input id="ivph" inputmode="tel" value="${esc(iv.phone||"")}" placeholder="+971 50 123 4567 or 98400 12345"></div></div>
+  <div class="row"><div style="flex:1;min-width:200px"><label for="ivem">Client email (optional)</label><input id="ivem" type="email" value="${esc(iv.email||"")}"></div><div style="flex:2;min-width:240px"><label for="ivlk">Zoom / Google Meet link</label><input id="ivlk" value="${esc(iv.link||"")}" placeholder="https://zoom.us/j/…"></div></div>
+  <label for="ivnt">Note (optional)</label><input id="ivnt" value="${esc(iv.note||"")}">
+  <div class="regbtns"><button class="pri" data-y="ivsave" data-id="${r.id}">${r.iv?"Save interview":"Schedule interview"}</button>
+  ${r.iv&&iv.link?`${iv.phone?`<button class="wa" data-y="ivwa" data-to="client" data-id="${r.id}">📲 Send link to client</button>`:""}<button class="wa" data-y="ivwa" data-to="cand" data-id="${r.id}">📲 Send to candidate</button>${iv.email?`<a class="ghost" href="mailto:${esc(iv.email)}?subject=${encodeURIComponent("Interview – "+l.name)}&body=${encodeURIComponent(ivText(r,"client"))}" data-y="ivmail" data-id="${r.id}" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--ink)">✉ Email client</a>`:""}`:""}</div>
+  ${iv.sentAt?`<p class="mute" style="font-size:12.5px;margin:6px 0 0">Link sent to the client ${fmtDT(iv.sentAt)}</p>`:""}`
+  :r.iv?`<p style="margin:0">${esc(iv.client)} · ${fmtDT(iv.at)} · <b>${esc(iv.status)}</b></p>${iv.link?`<p class="mute" style="margin:4px 0 0;font-size:13px;overflow-wrap:anywhere">${esc(iv.link)}</p>`:""}`:`<p class="mute" style="margin:0;font-size:13.5px">${r.doneAt?"The admin or manager schedules the interview.":"Available after the registration is finished."}</p>`)}
+ <div class="regsec"><h3>Tracking</h3><ul class="tl">${[...r.log].reverse().map(x=>`<li><span class="mute">${fmtDT(x.t)} · ${esc(x.by)}</span> – ${esc(x.text)}</li>`).join("")||'<li class="mute">Nothing yet</li>'}</ul></div>
+ <p id="rerr" class="red" style="min-height:18px;margin:8px 0 0"></p><div class="row"><a class="ghost" href="#history-${esc(l.id)}" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--blue);font-weight:600">Open lead</a><span class="sp"></span><button class="ghost" data-a="close">Close</button></div></div>`)}
+function ivText(r,to){const l=L(r.lead),iv=r.iv||{},when=fmtDT(iv.at);
+ return to==="client"?`Dear ${iv.client},\n\nInterview scheduled with our candidate ${l.name}${r.job?" for the position of "+r.job:""}.\n\n📅 ${when} (India time)\n🔗 Join: ${iv.link}\n\nRegards,\n${BR().name}`
+ :`Hello ${l.name.split(" ")[0]},\n\nYour interview${r.job?" for "+r.job:""} with ${iv.client} is scheduled.\n\n📅 ${when} (India time)\n🔗 Join: ${iv.link}\n\nPlease join 5 minutes early. All the best!\n– ${BR().name}`}
+function payText(r){const l=L(r.lead);return `Hello ${l.name.split(" ")[0]},\n\nThank you for registering with ${BR().name}${r.job?" for "+r.job:""}${r.country?" ("+r.country+")":""}.\n\nRegistration fee: ${inr(r.amount)}\nPay by UPI – scan the QR or tap "Pay with UPI app":\n${payUrl(r)}\n\nAfter paying, please send the payment screenshot here.\n– ${BR().name}`}
+const rerr=m=>{const e=document.getElementById("rerr");if(e)e.textContent=m;else toast(m)};
+const rv=k=>{const e=document.getElementById(k);return e?e.value.trim():""};
+async function regAct(type,data,id){const j=await api(type,data,{keepModal:true,err:rerr});if(j)regModal(id);return j}
+
+/* ---------- settings: company UPI (admin) ---------- */
+(()=>{const base=VIEWS.settings;VIEWS.settings=me=>base(me)+(LIM()?"":`<div class="card" style="max-width:560px;margin-top:18px"><h2>Payment QR (UPI)</h2><p class="mute" style="margin:2px 0 6px;font-size:13.5px">Used for the registration payment QR sent to candidates on WhatsApp.</p>
+ <label for="supi">Company UPI ID</label><input id="supi" value="${esc(S.settings.upi||"")}" placeholder="e.g. aadhavconsultancy@okhdfcbank" autocapitalize="off">
+ <label for="supn">Name shown to the payer</label><input id="supn" value="${esc(S.settings.upiName||"")}" placeholder="${esc(BR().name)}">
+ <p id="supe" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-y="saveupi">Save UPI</button></div>`)})();
+
+/* ---------- profile: company login PIN (connected company admin) ---------- */
+(()=>{const base=VIEWS.profile;VIEWS.profile=me=>{let x=base(me);if(!LIM()||guest||me.role!=="Admin")return x;
+ if(rootAdmin)return x+`<div class="card" style="max-width:620px;margin-top:18px"><h2>Company login PIN</h2><p class="mute" style="margin:0">${BR().hasPin?"🔒 A login PIN is set":"No login PIN set"}. Only ${esc(BR().name)}'s own admin can set or change it.</p></div>`;
+ return x+`<div class="card" style="max-width:620px;margin-top:18px"><h2>Company login PIN</h2><p class="mute" style="margin:2px 0 6px;font-size:13.5px">${BR().hasPin?"🔒 <b>PIN is on.</b> Everyone at "+esc(BR().name)+" enters it at login, after their password.":"Set a 4–6 digit PIN. Everyone at "+esc(BR().name)+" (website and phone app) will need it to log in."} Changing the PIN logs everyone else out.</p>
+ <div class="row"><div style="flex:1;min-width:160px"><label for="cpin">${BR().hasPin?"New PIN":"PIN"}</label><input id="cpin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"></div><div style="flex:1;min-width:160px"><label for="cpin2">Repeat PIN</label><input id="cpin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,6)"></div></div>
+ <p id="cpine" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="pinsave">${BR().hasPin?"Change PIN":"Set PIN"}</button>${BR().hasPin?'<button class="ghost" data-y="pinoff">Remove PIN</button>':""}</div></div>`}})();
+
+/* ---------- quotations (connected company) ---------- */
+let QED=null,QSEL=null;
+const qBlank=()=>{const t=new Date(),v=new Date(Date.now()+15*864e5),f=d=>d.toISOString().slice(0,10);
+ return {from:S.quoteFrom||{name:BR().name,addr:"",gstin:"",phone:"",email:""},client:"",company:"",phone:"",email:"",addr:"",date:f(t),valid:f(v),subject:"",items:[{d:"",qty:1,rate:0}],gst:18,disc:0,terms:S.quoteTerms||"1. 50% advance to start the work, balance on delivery.\n2. Prices valid until the date above.\n3. GST extra as shown."}};
+function qCalc(q){const sub=q.items.reduce((a,i)=>a+(+i.qty||0)*(+i.rate||0),0),disc=Math.min(+q.disc||0,sub),tax=(sub-disc)*(+q.gst||0)/100;return {sub,disc,tax,total:Math.round((sub-disc+tax)*100)/100}}
+function qTotalsHtml(q){const c=qCalc(q);return `<table class="qtot"><tbody><tr><td class="mute">Subtotal</td><td style="text-align:right">${inr(c.sub)}</td></tr>${c.disc?`<tr><td class="mute">Discount</td><td style="text-align:right">− ${inr(c.disc)}</td></tr>`:""}<tr><td class="mute">GST ${q.gst}%</td><td style="text-align:right">${inr(c.tax)}</td></tr><tr><td>Total</td><td style="text-align:right">${inr(c.total)}</td></tr></tbody></table>`}
+VIEWS.quotes=me=>{const Q=S.quotes||[];if(!QED){const s=Q.find(x=>x.id===QSEL);QED=s?{id:s.id,num:s.num,q:JSON.parse(JSON.stringify(s.q))}:{id:null,num:"",q:qBlank()}}
+ const q=QED.q,f=(k,lab,ph,ty)=>`<div style="flex:1;min-width:180px"><label for="qf_${k}">${lab}</label><input id="qf_${k}" data-qf="${k}" ${ty?`type="${ty}"`:""} value="${esc(q[k]||"")}" placeholder="${esc(ph||"")}"></div>`,ff=(k,lab,ph)=>`<div style="flex:1;min-width:180px"><label for="qfr_${k}">${lab}</label><input id="qfr_${k}" data-qfr="${k}" value="${esc(q.from[k]||"")}" placeholder="${esc(ph||"")}"></div>`;
+ return `<div class="qgrid"><div class="card" style="align-self:start"><div class="row"><h2>Saved quotations</h2><span class="sp"></span><button class="pri" data-y="qnew">+ New</button></div>
+ <ul class="qlist" style="margin-top:8px">${Q.map(x=>`<li class="${x.id===QED.id?"on":""}" data-y="qopen" data-id="${esc(x.id)}"><div class="row" style="flex-wrap:nowrap"><b>${esc(x.num)}</b><span class="sp"></span><b>${inr(x.total)}</b></div><div class="mute" style="font-size:12.5px">${esc(x.client)} · ${fmtDT(x.updated||x.t)}</div></li>`).join("")||'<li class="mute" style="cursor:default">No quotations yet</li>'}</ul></div>
+ <div class="card"><div class="row"><h2>${QED.id?"Quotation "+esc(QED.num):"New quotation"}</h2><span class="sp"></span>${QED.id?`<button class="ghost delb" data-y="qdel" title="Delete quotation">🗑</button>`:""}</div>
+ <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Your company details (printed on the quotation)</summary><div class="row">${ff("name","Company name")}${ff("gstin","GSTIN (optional)")}</div><div class="row">${ff("phone","Phone")}${ff("email","Email")}</div><label for="qfr_addr">Address</label><textarea id="qfr_addr" data-qfr="addr" rows="2">${esc(q.from.addr||"")}</textarea></details>
+ <h3 style="margin-top:14px">Client</h3><div class="row">${f("client","Client name *","Contact person")}${f("company","Company","Client company")}</div><div class="row">${f("phone","WhatsApp","98400 12345 or +971…")}${f("email","Email","","email")}</div>
+ <label for="qf_addr">Client address</label><input id="qf_addr" data-qf="addr" value="${esc(q.addr||"")}">
+ <div class="row">${f("date","Date","","date")}${f("valid","Valid until","","date")}</div><label for="qf_subject">Subject</label><input id="qf_subject" data-qf="subject" value="${esc(q.subject||"")}" placeholder="e.g. Website design and social media package">
+ <h3 style="margin-top:14px">Items</h3><div class="scroll"><table class="qitems"><thead><tr><th>Description</th><th>Qty</th><th>Rate (₹)</th><th style="text-align:right">Amount</th><th></th></tr></thead><tbody>
+ ${q.items.map((i,n)=>`<tr><td><input data-qi="${n}" data-k="d" value="${esc(i.d)}" placeholder="Item or service"></td><td><input class="n" data-qi="${n}" data-k="qty" inputmode="decimal" value="${i.qty}"></td><td><input class="n" style="width:120px" data-qi="${n}" data-k="rate" inputmode="decimal" value="${i.rate}"></td><td style="text-align:right;white-space:nowrap" id="qa_${n}">${inr((+i.qty||0)*(+i.rate||0))}</td><td>${q.items.length>1?`<button class="ghost delb" data-y="qrow-" data-n="${n}" aria-label="Remove item">✕</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+ <button class="ghost" style="margin-top:8px" data-y="qrow+">+ Add item</button>
+ <div class="row" style="margin-top:12px;align-items:flex-start"><div style="min-width:140px"><label for="qf_disc">Discount (₹)</label><input id="qf_disc" data-qf="disc" inputmode="decimal" value="${q.disc||0}"></div><div style="min-width:120px"><label for="qf_gst">GST</label><select id="qf_gst" data-qf="gst">${[0,5,12,18,28].map(g=>`<option value="${g}" ${+q.gst===g?"selected":""}>${g}%</option>`).join("")}</select></div><div id="qtots" style="flex:1">${qTotalsHtml(q)}</div></div>
+ <label for="qf_terms">Terms & notes</label><textarea id="qf_terms" data-qf="terms" rows="3">${esc(q.terms||"")}</textarea>
+ <p id="qerr" class="red" style="min-height:18px;margin:8px 0"></p><div class="row"><button class="pri" data-y="qsave">💾 Save</button><button class="ghost" data-y="qprint">🖨 Print / PDF</button><button class="wa" data-y="qwa">📲 Send on WhatsApp</button></div>
+ <p class="mute" style="font-size:12.5px;margin:8px 0 0">Print / PDF → choose "Save as PDF" to get the file, then attach it in WhatsApp if needed.</p></div></div>`};
+document.addEventListener("input",e=>{if(!QED||view!=="quotes")return;const t=e.target,q=QED.q;
+ if(t.dataset.qf){q[t.dataset.qf]=t.dataset.qf==="gst"?+t.value:t.value}else if(t.dataset.qfr){q.from[t.dataset.qfr]=t.value}
+ else if(t.dataset.qi!==undefined){const i=q.items[+t.dataset.qi];if(!i)return;i[t.dataset.k]=t.dataset.k==="d"?t.value:t.value.replace(/[^\d.]/g,"");const a=document.getElementById("qa_"+t.dataset.qi);if(a)a.textContent=inr((+i.qty||0)*(+i.rate||0))}else return;
+ const tt=document.getElementById("qtots");if(tt)tt.innerHTML=qTotalsHtml(q)});
+document.addEventListener("change",e=>{if(QED&&view==="quotes"&&e.target.dataset&&e.target.dataset.qf==="gst"){QED.q.gst=+e.target.value;const tt=document.getElementById("qtots");if(tt)tt.innerHTML=qTotalsHtml(QED.q)}});
+function qPrintHtml(q,num){const c=qCalc(q),B=BR(),fr=q.from||{},dd=s=>s?s.split("-").reverse().join("-"):"";
+ return `<div style="--qc:${esc(B.color||"#b8862b")}"><div class="qh"><div style="display:flex;gap:12px;align-items:center">${B.logo?`<img src="${esc(B.logo)}" alt="">`:""}<div><b style="font-size:18px">${esc(fr.name||B.name)}</b><div style="white-space:pre-line;color:#444">${esc(fr.addr||"")}</div><div style="color:#444">${[fr.phone,fr.email].filter(Boolean).map(esc).join(" · ")}${fr.gstin?`<br>GSTIN: ${esc(fr.gstin)}`:""}</div></div></div>
+ <div style="text-align:right"><h1>QUOTATION</h1><div><b>${esc(num||"Draft")}</b></div><div>Date: ${dd(q.date)}</div>${q.valid?`<div>Valid until: ${dd(q.valid)}</div>`:""}</div></div>
+ <div class="box2"><div><div class="lbl">Quotation for</div><b>${esc(q.client)}</b>${q.company?`<br>${esc(q.company)}`:""}${q.addr?`<br>${esc(q.addr)}`:""}<br>${[q.phone,q.email].filter(Boolean).map(esc).join(" · ")}</div>${q.subject?`<div style="max-width:50%"><div class="lbl">Subject</div>${esc(q.subject)}</div>`:""}</div>
+ <table class="it"><thead><tr><th style="width:36px">#</th><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${q.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.d)}</td><td class="r">${+i.qty||0}</td><td class="r">${inr(i.rate)}</td><td class="r">${inr((+i.qty||0)*(+i.rate||0))}</td></tr>`).join("")}</tbody></table>
+ <table class="tot"><tbody><tr><td>Subtotal</td><td class="r">${inr(c.sub)}</td></tr>${c.disc?`<tr><td>Discount</td><td class="r">− ${inr(c.disc)}</td></tr>`:""}<tr><td>GST ${q.gst}%</td><td class="r">${inr(c.tax)}</td></tr><tr class="g"><td>Total</td><td class="r">${inr(c.total)}</td></tr></tbody></table>
+ ${q.terms?`<div style="margin-top:18px"><div class="lbl">Terms & notes</div><div style="white-space:pre-line">${esc(q.terms)}</div></div>`:""}
+ <div style="margin-top:40px;text-align:right">For <b>${esc(fr.name||B.name)}</b><br><br><br>Authorised signatory</div></div>`}
+function qWaText(q,num){const c=qCalc(q);return `Dear ${q.client},\n\nPlease find our quotation ${num||""}${q.subject?" for "+q.subject:""}:\n\n${q.items.map((i,n)=>`${n+1}. ${i.d} – ${+i.qty||0} × ${inr(i.rate)} = ${inr((+i.qty||0)*(+i.rate||0))}`).join("\n")}\n\nSubtotal: ${inr(c.sub)}${c.disc?`\nDiscount: − ${inr(c.disc)}`:""}\nGST ${q.gst}%: ${inr(c.tax)}\n*Total: ${inr(c.total)}*${q.valid?`\n\nValid until ${q.valid.split("-").reverse().join("-")}.`:""}\n\nRegards,\n${(q.from||{}).name||BR().name}`}
+async function qSave(){const er=m=>{const e=document.getElementById("qerr");if(e)e.textContent=m};const j=await api("quoteSave",{id:QED.id,q:QED.q},{err:er,noRender:true});
+ if(j){QSEL=j.id;const s=(S.quotes||[]).find(x=>x.id===j.id);QED=s?{id:s.id,num:s.num,q:JSON.parse(JSON.stringify(s.q))}:QED;render()}return j}
+
+/* ---------- clicks ---------- */
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]");if(!b)return;const d=b.dataset,r=d.id?regById(d.id):null;
+ switch(d.y){
+  case "regstart":{const j=await api("regStart",{lead:d.lead});if(j&&j.id)regModal(j.id);return}
+  case "regopen":return regModal(d.id);
+  case "regtab":RT=d.k;return render();
+  case "closego":close();return;
+  case "regsave":return regAct("regSave",{id:d.id,job:rv("rjob"),country:rv("rcty"),amount:rv("ramt")},d.id);
+  case "paywa":{if(!r)return;const amt=+rv("ramt")||0;
+   if(!r.amount||(amt&&amt!==r.amount))return rerr("Save the amount first (Save details)");if(!S.settings.upi)return rerr("The company UPI ID is not set in Settings");
+   openWA(L(r.lead).phone,payText(r));return regAct("paySent",{id:d.id},d.id)}
+  case "paycopy":{if(!r)return;try{await navigator.clipboard.writeText(payUrl(r));toast("Payment link copied")}catch(x){prompt("Copy this link",payUrl(r))}return}
+  case "paymark":return regAct("payMark",{id:d.id,ref:rv("pref")},d.id);
+  case "payundo":return regAct("payMark",{id:d.id,undo:true},d.id);
+  case "regdone":return regAct("regDone",{id:d.id},d.id);
+  case "ivsave":{const at=rv("ivat");if(!at)return rerr("Pick the interview date and time");
+   return regAct("ivSave",{id:d.id,at:new Date(at).getTime(),status:rv("ivst"),client:rv("ivcl"),phone:rv("ivph"),email:rv("ivem"),link:rv("ivlk"),note:rv("ivnt")},d.id)}
+  case "ivwa":{if(!r||!r.iv)return;const ph=d.to==="client"?r.iv.phone:L(r.lead).phone;if(!ph)return rerr("Add the client's WhatsApp number and save");
+   openWA(ph,ivText(r,d.to));return regAct("ivSent",{id:d.id,to:d.to==="client"?"client":"cand"},d.id)}
+  case "saveupi":{const er=m=>{const x=document.getElementById("supe");if(x)x.textContent=m};return api("settingsSave",{upi:rv("supi"),upiName:rv("supn")},{err:er})}
+  case "pinsave":{const a=rv("cpin"),c=rv("cpin2"),er=m=>{const x=document.getElementById("cpine");if(x)x.textContent=m};
+   if(!/^\d{4,6}$/.test(a))return er("PIN must be 4 to 6 digits");if(a!==c)return er("The two PINs don't match");return api("coPinSet",{pin:a},{err:er})}
+  case "pinoff":return modal(`<h2>Remove the login PIN?</h2><p class="mute">People at ${esc(BR().name)} will log in with only their phone/email and password.</p><div class="row"><button class="warn" data-y="pinoffgo">Remove PIN</button><button class="ghost" data-a="close">Cancel</button></div>`);
+  case "pinoffgo":return api("coPinSet",{pin:""});
+  case "qnew":QSEL=null;QED=null;return render();
+  case "qopen":QSEL=d.id;QED=null;return render();
+  case "qrow+":QED.q.items.push({d:"",qty:1,rate:0});return render();
+  case "qrow-":QED.q.items.splice(+d.n,1);return render();
+  case "qsave":return qSave();
+  case "qdel":return modal(`<h2>Delete quotation ${esc(QED.num)}?</h2><p class="mute">This can't be undone.</p><div class="row"><button class="warn" data-y="qdelgo">Delete</button><button class="ghost" data-a="close">Cancel</button></div>`);
+  case "qdelgo":{const j=await api("quoteDel",{id:QED.id},{noRender:true});if(j){QSEL=null;QED=null;render()}return}
+  case "qprint":{if(!QED.q.client)return toast("Enter the client name first");let p=document.getElementById("qprint");if(!p){p=document.createElement("div");p.id="qprint";document.body.appendChild(p)}
+   p.innerHTML=qPrintHtml(QED.q,QED.num);const t=document.title;document.title=(QED.num||"Quotation")+" - "+(QED.q.client||"");window.print();document.title=t;return}
+  case "qwa":{const q=QED.q;if(!q.client)return toast("Enter the client name first");if(!q.phone)return toast("Enter the client's WhatsApp number");
+   if(!QED.id){const w=window.open("about:blank","_blank");const j=await qSave();if(!j){if(w)w.close();return}const u=waLink(QED.q.phone,qWaText(QED.q,QED.num));if(w)w.location.href=u;else location.href=u;return}
+   return openWA(q.phone,qWaText(q,QED.num))}
+ }});
 }
 </script>
 </body>
