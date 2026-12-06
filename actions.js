@@ -309,7 +309,7 @@ const A = {
     const fu = followFor(d.status, d.follow);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text);
-    if (d.status === "Converted" && !ctx.limited) { ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – registration started" }; }
+    if (d.status === "Converted" && !ctx.limited) { const regId = ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – now send the payment QR", regId }; }
     return { msg: "Lead updated" };
   },
   addNote(ctx, d) { const l = leadFor(ctx, d.lead); need(str(d.text), "Write a note first"); note(ctx, l.id, d.text); return { msg: "Note saved" }; },
@@ -331,8 +331,8 @@ const A = {
     const id = insert("calls", "C", { co: ctx.co.id, lead: l.id, worker: ctx.user.id, t: +d.t0 || now(), dur, status: d.status, rec: 0 });
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text); setStatus(ctx.user.id, "online");
-    if (d.status === "Converted") ensureReg(ctx, { ...l, status: d.status });
-    return { msg: d.status === "Converted" ? "Call saved – registration started" : "Call saved", callId: id };
+    const regId = d.status === "Converted" ? ensureReg(ctx, { ...l, status: d.status }) : undefined;
+    return { msg: d.status === "Converted" ? "Call saved – registration started" : "Call saved", callId: id, regId };
   },
 
 
