@@ -172,4 +172,4 @@ function buildState(sess) {
   return { S, co: co.id, main: main.id, rootAdmin, brands, myAccess, guest: null, home: user.co };
 }
 
-module.exports = { buildState, context, company, mainCompany, userById, DAY };
+module.exports = { buildState, context, company, mainCompany, userById, DAY, brandOf };

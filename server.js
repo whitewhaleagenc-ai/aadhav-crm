@@ -64,6 +64,13 @@ function tooMany(key) {
 }
 
 // ---------- API ----------
+// Company names, logos and colours for the login page switch (no login needed)
+app.get("/api/brands", (_req, res) => {
+  const { brandOf } = require("./state");
+  res.set("Cache-Control", "no-cache").json(db.prepare("SELECT * FROM companies ORDER BY is_main DESC, created").all()
+    .map(c => { const b = brandOf(c); return { id: c.id, name: b.name, short: b.short, logo: b.logo, color: b.color, main: b.main }; }));
+});
+
 app.post("/api/login", (req, res) => {
   const login = String(req.body.login || "").trim().toLowerCase(), pass = String(req.body.password || "");
   if (tooMany(req.ip + "|" + login)) return res.status(429).json({ error: "Too many tries. Wait 15 minutes." });
@@ -72,6 +79,11 @@ app.post("/api/login", (req, res) => {
     ? db.prepare("SELECT * FROM users WHERE lower(email)=? AND active=1").get(login)
     : p.length === 10 ? db.prepare("SELECT * FROM users WHERE phone10=? AND active=1").get(p) : null;
   if (!u || !bcrypt.compareSync(pass, u.pass)) return res.status(401).json({ error: "Wrong phone/email or password" });
+  // Login page switch: the person must log in on their own company's side
+  if (req.body.co && req.body.co !== u.co) {
+    const home = db.prepare("SELECT name FROM companies WHERE id=?").get(u.co);
+    return res.status(401).json({ error: `This login belongs to ${home ? home.name : "another company"} – switch to ${home ? home.name : "it"} above`, wrongCo: u.co });
+  }
   // Connected companies (e.g. Creacora) can require a company login PIN, set by their own admin
   const uco = db.prepare("SELECT * FROM companies WHERE id=?").get(u.co);
   const pinHash = uco && !uco.is_main && J(uco.meta, {}).pinHash;
