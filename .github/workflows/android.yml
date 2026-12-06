@@ -55,6 +55,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-1.6.${{ github.run_number }}
-          name: Aadhav CRM app 1.4 (build ${{ github.run_number }})
+          name: Aadhav CRM app 1.6 (build ${{ github.run_number }})
           body: Install AadhavCRM.apk on the sales workers' Android phones.
           files: AadhavCRM.apk
