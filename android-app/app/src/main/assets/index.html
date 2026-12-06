@@ -147,7 +147,9 @@ const ICON = {
 };
 
 /* ---------- server ---------- */
-function base() { let s = String(cfg.server || "").trim().replace(/\/+$/, ""); if (s && !/^https?:\/\//i.test(s)) s = "https://" + s; return s; }
+// The CRM server is built into the app – nobody types an address.
+const SERVER = "https://crm.aadhavconsultancy.in";
+function base() { return SERVER; }
 async function req(path, body) {
   if (cfg.demo) return DEMO.req(path, body);
   const o = { method: body ? "POST" : "GET", headers: { "Authorization": "Bearer " + cfg.token } };
@@ -175,9 +177,8 @@ const typing = () => { const a = document.activeElement; return a && /INPUT|TEXT
 
 /* ---------- login ---------- */
 async function doLogin() {
-  const server = $("lsv").value.trim(), login = $("lid").value.trim(), password = $("lpw").value;
+  const server = SERVER, login = $("lid").value.trim(), password = $("lpw").value;
   const err = m => { $("lerr").textContent = m; };
-  if (!server) return err("Enter the CRM website address");
   if (!login || !password) return err("Enter your phone number and password");
   cfg = { server, token: "", demo: false }; const b = base();
   $("lgo").disabled = true; err("");
@@ -192,7 +193,7 @@ async function doLogin() {
     if (NATIVE) try { Android.askPermissions(); } catch (e) {}
     render(); toast("Welcome, " + u.name.split(" ")[0]);
     if (deepLead) { const d = deepLead; deepLead = null; callLead(d); }
-  } catch (e) { err(e.message === "Failed to fetch" ? "Can't reach the server – check the address and your internet" : e.message); }
+  } catch (e) { err(e.message === "Failed to fetch" ? "Can't reach the server – check your internet" : e.message); }
   finally { const g = $("lgo"); if (g) g.disabled = false; }
 }
 function startDemo() { cfg = { server: "", token: "demo", demo: true }; store.set("cfg", cfg); DEMO.reset(); applyState(DEMO.state()); tab = "today"; render(); toast("Demo mode – sample data, nothing is sent"); }
@@ -203,7 +204,6 @@ async function signOut(msg, reason, extra) {
 function loginView() {
   return `<div class="login"><img src="logo.jpg" alt=""><h1 style="text-align:center">Aadhav Consultancy</h1><p class="mute" style="text-align:center;margin:4px 0 18px">Sales CRM – worker app</p>
   <div class="card">${loginMsg ? `<p class="red small" style="margin:0 0 6px">${esc(loginMsg)}</p>` : ""}
-  <label for="lsv">CRM website address</label><input id="lsv" inputmode="url" autocapitalize="off" placeholder="crm.yourcompany.com" value="${esc(cfg.server)}">
   <label for="lid">Phone number or email</label><input id="lid" inputmode="email" autocapitalize="off" autocomplete="username">
   <label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
   <div id="lpinw" style="display:none"><label for="lpin" id="lpinl">Company login PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
