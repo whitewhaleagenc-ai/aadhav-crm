@@ -72,6 +72,18 @@ CREATE TABLE IF NOT EXISTS trash (
   n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   kind TEXT, label TEXT, data TEXT, by_u TEXT, by_name TEXT, t INTEGER
 );
+CREATE TABLE IF NOT EXISTS regs (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  lead TEXT NOT NULL, job TEXT, country TEXT, amount INTEGER DEFAULT 0, pay_status TEXT DEFAULT 'Not sent', pay_token TEXT UNIQUE,
+  qr_sent_at INTEGER, paid_at INTEGER, paid_ref TEXT, paid_by TEXT, reg_done_at INTEGER,
+  iv_at INTEGER, iv_client TEXT, iv_phone TEXT, iv_email TEXT, iv_link TEXT, iv_status TEXT, iv_note TEXT, iv_sent_at INTEGER,
+  log TEXT, by_u TEXT, created INTEGER, updated INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS i_regs_lead ON regs(co, lead);
+CREATE TABLE IF NOT EXISTS quotes (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  num TEXT, client TEXT, phone TEXT, data TEXT, total REAL DEFAULT 0, by_u TEXT, by_name TEXT, t INTEGER, updated INTEGER
+);
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY, uid TEXT NOT NULL, co TEXT, guest TEXT, created INTEGER, last INTEGER
 );

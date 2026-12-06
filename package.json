@@ -1,7 +1,7 @@
 {
   "name": "aadhav-crm",
   "version": "1.0.0",
-  "description": "Aadhav Consultancy Sales CRM \u2013 web dashboard + API",
+  "description": "Aadhav Consultancy Sales CRM – web dashboard + API",
   "main": "server.js",
   "private": true,
   "scripts": {
@@ -20,6 +20,7 @@
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^13.2.0",
     "express": "^4.21.2",
-    "multer": "^2.0.2"
+    "multer": "^2.0.2",
+    "qrcode": "^1.5.4"
   }
 }

@@ -7,7 +7,8 @@ const { db, J, ph10, insert, DEFAULT_SETTINGS } = require("./db");
 const { company } = require("./state");
 
 const STATUSES = ["New", "Interested", "Call back", "Busy", "Not reachable", "Not interested", "Converted"];
-const SOURCES = ["WhatsApp", "Facebook", "Instagram", "Walk-in", "Phone call", "Referral", "Website", "Manual"];
+const SOURCES = ["Manual", "Apna", "Naukri", "WorkIndia", "Indeed", "Foundit", "Apify", "LinkedIn", "Open source", "Google",
+  "WhatsApp", "Facebook", "Instagram", "Walk-in", "Phone call", "Referral", "Website"];
 const ROLES = ["Admin", "Sales Manager", "Sales Worker"];
 const LEAVE_TYPES = ["Casual leave", "Sick leave", "Half day", "Emergency leave"];
 
@@ -156,6 +157,30 @@ function isOn(uid) {
 }
 function punch(ctx, type) { insert("punches", "P", { co: ctx.co.id, u: ctx.user.id, type, t: now() }); }
 
+// ---------- registrations ----------
+const IV_STATUS = ["Scheduled", "Rescheduled", "Attended", "Selected", "Rejected", "No show", "Cancelled"];
+// Any phone with country code (for overseas clients) or an Indian 10-digit mobile → "+<digits>"
+function mobileAny(p) {
+  const raw = String(p ?? "").trim(); const m = mobile(raw); if (m) return m;
+  const d = raw.replace(/\D/g, ""); return raw.startsWith("+") && d.length >= 8 && d.length <= 15 ? "+" + d : "";
+}
+function regFor(ctx, id) {
+  const r = db.prepare("SELECT * FROM regs WHERE id=? AND co=?").get(str(id, 40), ctx.co.id); need(r, "Registration not found", 404);
+  leadFor(ctx, r.lead); return r;
+}
+function regLog(ctx, r, text) {
+  const log = J(db.prepare("SELECT log FROM regs WHERE id=?").get(r.id).log, []); log.push({ t: now(), by: ctx.user.name, text });
+  db.prepare("UPDATE regs SET log=? WHERE id=?").run(JSON.stringify(log.slice(-200)), r.id);
+  note(ctx, r.lead, "Registration: " + text);
+}
+function ensureReg(ctx, l, d = {}) {
+  const ex = db.prepare("SELECT id FROM regs WHERE co=? AND lead=?").get(ctx.co.id, l.id); if (ex) return ex.id;
+  const id = insert("regs", "R", { co: ctx.co.id, lead: l.id, job: str(d.job, 100), country: str(d.country, 60), amount: Math.max(0, Math.round(+d.amount || 0)),
+    pay_token: require("crypto").randomBytes(12).toString("hex"), log: "[]", by_u: ctx.user.id, created: now(), updated: now() });
+  regLog(ctx, { id, lead: l.id }, "Registration started (lead converted)");
+  return id;
+}
+
 const A = {
   // ---------- presence ----------
   heartbeat(ctx) { db.prepare("UPDATE users SET last_seen=?, status=CASE WHEN status='off' THEN 'online' ELSE status END WHERE id=?").run(now(), ctx.user.id); return { quiet: true }; },
@@ -283,7 +308,9 @@ const A = {
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
     const fu = followFor(d.status, d.follow);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
-    note(ctx, l.id, text); return { msg: "Lead updated" };
+    note(ctx, l.id, text);
+    if (d.status === "Converted" && !ctx.limited) { ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – registration started" }; }
+    return { msg: "Lead updated" };
   },
   addNote(ctx, d) { const l = leadFor(ctx, d.lead); need(str(d.text), "Write a note first"); note(ctx, l.id, d.text); return { msg: "Note saved" }; },
   setEmail(ctx, d) {
@@ -304,7 +331,8 @@ const A = {
     const id = insert("calls", "C", { co: ctx.co.id, lead: l.id, worker: ctx.user.id, t: +d.t0 || now(), dur, status: d.status, rec: 0 });
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text); setStatus(ctx.user.id, "online");
-    return { msg: "Call saved", callId: id };
+    if (d.status === "Converted") ensureReg(ctx, { ...l, status: d.status });
+    return { msg: d.status === "Converted" ? "Call saved – registration started" : "Call saved", callId: id };
   },
 
 
@@ -490,6 +518,7 @@ const A = {
     const n = (v, min, max, def) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def; };
     s.idle = n(d.idle, 1, 240, s.idle); s.target = n(d.target, 1, 1000, s.target); s.casual = n(d.casual, 0, 365, s.casual); s.sick = n(d.sick, 0, 365, s.sick);
     if (/^\d{2}:\d{2}$/.test(d.late || "")) s.late = d.late;
+    if (d.upi !== undefined) { const u = str(d.upi, 80); need(!u || /^[\w.\-]{2,}@[a-zA-Z][\w.]{1,}$/.test(u), "Check the UPI ID (like name@okhdfcbank)"); s.upi = u; s.upiName = str(d.upiName, 60); }
     if (Array.isArray(d.breaks)) s.breaks = s.breaks.map((b, i) => ({ ...b, name: str(d.breaks[i]?.name, 40) || b.name, min: n(d.breaks[i]?.min, 1, 240, b.min) }));
     db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(s), ctx.co.id); return { msg: "Settings saved" };
   },
@@ -660,6 +689,133 @@ const A = {
     db.prepare("UPDATE sessions SET guest=? WHERE token=?").run(r.id, sess.token); return { msg: "Viewing Aadhav main panel (read-only)" };
   },
   guestLeave(ctx, d, sess) { db.prepare("UPDATE sessions SET guest=NULL WHERE token=?").run(sess.token); return { quiet: true }; },
+  // ---------- Creacora (connected company) login PIN – set by that company's own admin ----------
+  coPinSet(ctx, d) {
+    need(ctx.limited && ctx.role === "Admin" && ctx.co.id === ctx.user.co, "Only this company's admin can set the login PIN", 403);
+    const pin = String(d.pin ?? "").trim();
+    const m = J(ctx.co.meta, {});
+    if (!pin) { delete m.pinHash; db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id); return { msg: "Login PIN removed" }; }
+    need(/^\d{4,6}$/.test(pin), "PIN must be 4 to 6 digits");
+    m.pinHash = bcrypt.hashSync(pin, 10); m.pinAt = now();
+    db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id);
+    // everyone else in the company logs in again with the new PIN
+    db.prepare("DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE co=?) AND uid<>?").run(ctx.co.id, ctx.user.id);
+    return { msg: "Login PIN saved – everyone at " + ctx.co.name + " now needs it to log in" };
+  },
+
+  // ---------- after "Converted": registration → payment QR → paid → interview ----------
+  regStart(ctx, d) {
+    mainOnly(ctx);
+    const l = leadFor(ctx, d.lead);
+    need(l.status === "Converted", "Mark the lead as Converted first");
+    return { msg: "Registration started", id: ensureReg(ctx, l, d) };
+  },
+  regSave(ctx, d) {
+    const r = regFor(ctx, d.id);
+    const amount = Math.round(+d.amount || 0); need(amount >= 0 && amount <= 10000000, "Check the amount");
+    if (r.pay_status === "Paid") need(amount === r.amount, "Payment is already received – the amount can't change");
+    const job = str(d.job, 100), country = str(d.country, 60);
+    db.prepare("UPDATE regs SET job=?, country=?, amount=?, updated=? WHERE id=?").run(job, country, amount, now(), r.id);
+    regLog(ctx, r, `Details saved – ${[job, country, amount ? "₹" + amount.toLocaleString("en-IN") : ""].filter(Boolean).join(" · ") || "no details"}`);
+    return { msg: "Registration saved" };
+  },
+  paySent(ctx, d) {
+    const r = regFor(ctx, d.id);
+    need(r.amount > 0, "Enter the registration amount first");
+    need(settingsOf(ctx.co.id).upi, "Ask the admin to add the company UPI ID in Settings");
+    need(r.pay_status !== "Paid", "Already paid");
+    db.prepare("UPDATE regs SET pay_status='QR sent', qr_sent_at=?, updated=? WHERE id=?").run(now(), now(), r.id);
+    regLog(ctx, r, `Payment QR (₹${r.amount.toLocaleString("en-IN")}) sent on WhatsApp`);
+    return { msg: "Marked as QR sent" };
+  },
+  payMark(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const r = regFor(ctx, d.id);
+    need(r.amount > 0, "Enter the registration amount first");
+    const ref = str(d.ref, 60);
+    if (d.undo) {
+      need(r.pay_status === "Paid", "Not marked as paid");
+      db.prepare("UPDATE regs SET pay_status=?, paid_at=NULL, paid_ref=NULL, paid_by=NULL, reg_done_at=NULL, updated=? WHERE id=?").run(r.qr_sent_at ? "QR sent" : "Not sent", now(), r.id);
+      regLog(ctx, r, "Payment mark removed"); return { msg: "Payment mark removed" };
+    }
+    need(r.pay_status !== "Paid", "Already marked as paid");
+    db.prepare("UPDATE regs SET pay_status='Paid', paid_at=?, paid_ref=?, paid_by=?, updated=? WHERE id=?").run(now(), ref || null, ctx.user.name, now(), r.id);
+    regLog(ctx, r, `Payment received ₹${r.amount.toLocaleString("en-IN")}${ref ? " · Ref " + ref : ""}`);
+    return { msg: "Marked as paid" };
+  },
+  regDone(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const r = regFor(ctx, d.id);
+    need(r.pay_status === "Paid", "Mark the payment as received first");
+    need(!r.reg_done_at, "Registration is already finished");
+    db.prepare("UPDATE regs SET reg_done_at=?, updated=? WHERE id=?").run(now(), now(), r.id);
+    regLog(ctx, r, "Registration finished"); return { msg: "Registration finished – now schedule the interview" };
+  },
+  ivSave(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const r = regFor(ctx, d.id);
+    need(r.reg_done_at, "Finish the registration first");
+    const at = +d.at || 0; need(at > 0, "Pick the interview date and time");
+    const status = IV_STATUS.includes(d.status) ? d.status : "Scheduled";
+    if (status === "Scheduled") need(at > now() - 60 * 60000, "The interview time must be in the future");
+    const client = str(d.client, 100); need(client, "Enter the client / company name");
+    let phone = "";
+    if (str(d.phone)) { phone = mobileAny(d.phone); need(phone, "Check the client's WhatsApp number (include the country code for numbers outside India)"); }
+    const email = str(d.email, 120); need(!email || isEmail(email), "Check the client's email");
+    const link = str(d.link, 500); need(!link || /^https:\/\/\S+$/i.test(link), "The meeting link must start with https://");
+    const old = r.iv_at ? `${r.iv_status} ${new Date(r.iv_at).toISOString()}` : "";
+    db.prepare("UPDATE regs SET iv_at=?, iv_client=?, iv_phone=?, iv_email=?, iv_link=?, iv_status=?, iv_note=?, updated=? WHERE id=?")
+      .run(at, client, phone || null, email || null, link || null, status, str(d.note, 500) || null, now(), r.id);
+    const when = new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    regLog(ctx, r, (old ? "Interview updated" : "Interview scheduled") + ` – ${status} · ${when} · ${client}`);
+    return { msg: old ? "Interview updated" : "Interview scheduled" };
+  },
+  ivSent(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const r = regFor(ctx, d.id); need(r.iv_link, "Add the meeting link first");
+    if (d.to === "client") db.prepare("UPDATE regs SET iv_sent_at=?, updated=? WHERE id=?").run(now(), now(), r.id);
+    regLog(ctx, r, `Meeting link sent on WhatsApp to ${d.to === "client" ? "the client" : "the candidate"}`);
+    return { msg: "Marked as sent" };
+  },
+
+  // ---------- one-page quotations (connected companies, e.g. Creacora) ----------
+  quoteSave(ctx, d) {
+    need(ctx.limited, "Quotations are in the connected company workspace", 403); role(ctx, "Admin", "Sales Manager");
+    const q = d.q || {};
+    const items = (Array.isArray(q.items) ? q.items : []).slice(0, 40).map(i => ({ d: str(i.d, 200), qty: Math.max(0, +i.qty || 0), rate: Math.max(0, +i.rate || 0) }))
+      .filter(i => i.d || i.qty || i.rate);
+    need(str(q.client), "Enter the client name"); need(items.length, "Add at least one item");
+    need(items.every(i => i.d), "Every item needs a description");
+    const gst = [0, 5, 12, 18, 28].includes(+q.gst) ? +q.gst : 18;
+    const disc = Math.max(0, +q.disc || 0);
+    const sub = items.reduce((a, i) => a + i.qty * i.rate, 0);
+    need(disc <= sub, "Discount is more than the subtotal");
+    const total = Math.round(((sub - disc) * (1 + gst / 100)) * 100) / 100;
+    let phone = ""; if (str(q.phone)) { phone = mobileAny(q.phone); need(phone, "Check the client's WhatsApp number"); }
+    const clean = {
+      from: { name: str(q.from?.name, 100) || ctx.co.name, addr: str(q.from?.addr, 300), gstin: str(q.from?.gstin, 20).toUpperCase(), phone: str(q.from?.phone, 30), email: str(q.from?.email, 120) },
+      client: str(q.client, 100), company: str(q.company, 100), phone, email: str(q.email, 120), addr: str(q.addr, 300),
+      date: isDate(q.date) ? q.date : ymd(new Date()), valid: isDate(q.valid) ? q.valid : "", subject: str(q.subject, 150),
+      items, gst, disc, terms: str(q.terms, 1500),
+    };
+    const m = J(ctx.co.meta, {}); m.quoteFrom = clean.from; m.quoteTerms = clean.terms;
+    db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id);
+    const ex = d.id ? db.prepare("SELECT * FROM quotes WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id) : null;
+    if (ex) {
+      db.prepare("UPDATE quotes SET client=?, phone=?, data=?, total=?, updated=? WHERE id=?").run(clean.client, phone, JSON.stringify(clean), total, now(), ex.id);
+      return { msg: `Quotation ${ex.num} saved`, id: ex.id };
+    }
+    const y = new Date().getFullYear(), cnt = db.prepare("SELECT COUNT(*) n FROM quotes WHERE co=? AND num LIKE ?").get(ctx.co.id, `Q-${y}-%`).n;
+    const num = `Q-${y}-${String(cnt + 1).padStart(3, "0")}`;
+    const id = insert("quotes", "Q", { co: ctx.co.id, num, client: clean.client, phone, data: JSON.stringify(clean), total, by_u: ctx.user.id, by_name: ctx.user.name, t: now(), updated: now() });
+    return { msg: `Quotation ${num} saved`, id };
+  },
+  quoteDel(ctx, d) {
+    need(ctx.limited, "Not available", 403); role(ctx, "Admin", "Sales Manager");
+    const q = db.prepare("SELECT * FROM quotes WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id); need(q, "Quotation not found");
+    db.prepare("DELETE FROM quotes WHERE id=?").run(q.id);
+    return { msg: `Quotation ${q.num} deleted` };
+  },
 };
 
 // Actions a guest (read-only viewer) may still run
@@ -672,7 +828,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

@@ -15,7 +15,7 @@ function letterLogo(name, color) {
 }
 function brandOf(c, stats) {
   const b = { name: c.name, short: c.short || c.name, logo: c.logo || letterLogo(c.name, c.color || "#13306b"), color: c.color || "#13306b", main: !!c.is_main,
-    copyLeads: !c.is_main && J(c.meta, {}).copyLeads !== false };
+    copyLeads: !c.is_main && J(c.meta, {}).copyLeads !== false, hasPin: !c.is_main && !!J(c.meta, {}).pinHash };
   if (stats) Object.assign(b, stats);
   return b;
 }
@@ -76,6 +76,16 @@ function punchesFor(coId, ctx) {
     .all(coId, Date.now() - 30 * DAY).filter(x => x.u !== ctx.user.id && (r === "Admin" || x.role === "Sales Worker"))
     .map(x => ({ id: x.id, u: x.u, name: x.name, role: x.role, type: x.type, t: x.t, seen: !!x.seen_at, seenBy: x.seen_name || "" }));
 }
+// Registrations after a lead is converted (payment, interview)
+function regsFor(coId, workerId) {
+  return db.prepare(`SELECT r.* FROM regs r JOIN leads l ON l.id=r.lead AND l.co=r.co WHERE r.co=? ${workerId ? "AND l.assigned=?" : ""} ORDER BY r.updated DESC`)
+    .all(...[coId, workerId].filter(Boolean)).map(r => ({
+      id: r.id, lead: r.lead, job: r.job || "", country: r.country || "", amount: r.amount || 0, pay: r.pay_status, token: r.pay_token,
+      qrAt: r.qr_sent_at, paidAt: r.paid_at, paidRef: r.paid_ref || "", paidBy: r.paid_by || "", doneAt: r.reg_done_at,
+      iv: r.iv_at ? { at: r.iv_at, client: r.iv_client || "", phone: r.iv_phone || "", email: r.iv_email || "", link: r.iv_link || "", status: r.iv_status || "Scheduled", note: r.iv_note || "", sentAt: r.iv_sent_at } : null,
+      log: J(r.log, []), created: r.created, updated: r.updated,
+    }));
+}
 function dataFor(coId, ctx, opts = {}) {
   const c = company(coId);
   const since = Date.now() - 70 * DAY;
@@ -100,6 +110,10 @@ function dataFor(coId, ctx, opts = {}) {
     punches: opts.workerId ? [] : punchesFor(coId, ctx),
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
+    regs: c.is_main ? regsFor(coId, workerOnly) : [],
+    quotes: !c.is_main && ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM quotes WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
+      .map(q => ({ id: q.id, num: q.num, client: q.client, phone: q.phone || "", total: q.total, byName: q.by_name, t: q.t, updated: q.updated, q: J(q.data, {}) })) : [],
+    quoteFrom: !c.is_main ? (m.quoteFrom || null) : null, quoteTerms: !c.is_main ? (m.quoteTerms || "") : "",
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
     storage: require("./storage").label(),
   };
@@ -115,7 +129,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.punches = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.punches = []; S.regs = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },

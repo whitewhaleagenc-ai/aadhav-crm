@@ -5,7 +5,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const multer = require("multer");
-const { db, ph10, insert } = require("./db");
+const { db, ph10, insert, J, DEFAULT_SETTINGS } = require("./db");
 const { buildState, context } = require("./state");
 const { run, Fail } = require("./actions");
 const meta = require("./meta");
@@ -72,6 +72,14 @@ app.post("/api/login", (req, res) => {
     ? db.prepare("SELECT * FROM users WHERE lower(email)=? AND active=1").get(login)
     : p.length === 10 ? db.prepare("SELECT * FROM users WHERE phone10=? AND active=1").get(p) : null;
   if (!u || !bcrypt.compareSync(pass, u.pass)) return res.status(401).json({ error: "Wrong phone/email or password" });
+  // Connected companies (e.g. Creacora) can require a company login PIN, set by their own admin
+  const uco = db.prepare("SELECT * FROM companies WHERE id=?").get(u.co);
+  const pinHash = uco && !uco.is_main && J(uco.meta, {}).pinHash;
+  if (pinHash) {
+    const pin = String(req.body.pin || "").trim();
+    if (!pin) return res.status(401).json({ error: `Enter the ${uco.name} login PIN`, needPin: true, company: uco.name });
+    if (!bcrypt.compareSync(pin, pinHash)) return res.status(401).json({ error: "Wrong login PIN", needPin: true, company: uco.name });
+  }
   tries.delete(req.ip + "|" + login);
   const token = crypto.randomBytes(32).toString("hex");
   db.prepare("INSERT INTO sessions (token,uid,co,created,last) VALUES (?,?,?,?,?)").run(token, u.id, u.co, Date.now(), Date.now());
@@ -79,6 +87,32 @@ app.post("/api/login", (req, res) => {
   db.prepare("UPDATE users SET status='online', last_seen=? WHERE id=?").run(Date.now(), u.id);
   setCookie(req, res, token, SESSION_DAYS * 86400);
   res.json({ ok: true, token, state: buildState(db.prepare("SELECT * FROM sessions WHERE token=?").get(token)) });
+});
+
+// Public payment page sent to the candidate on WhatsApp: shows the UPI QR with the exact amount.
+const QRCode = require("qrcode");
+const escH = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+app.get("/pay/:token", async (req, res) => {
+  const r = /^[a-f0-9]{24}$/.test(req.params.token) ? db.prepare("SELECT * FROM regs WHERE pay_token=?").get(req.params.token) : null;
+  const c = r && db.prepare("SELECT * FROM companies WHERE id=?").get(r.co);
+  const l = r && db.prepare("SELECT name FROM leads WHERE id=?").get(r.lead);
+  const st = c ? { ...DEFAULT_SETTINGS, ...J(c.settings, {}) } : {};
+  res.set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex");
+  const shell = (body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Registration payment${c ? " – " + escH(c.name) : ""}</title><style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef1f7;color:#1b2440;display:flex;justify-content:center;padding:24px 14px}
+.card{background:#fff;max-width:420px;width:100%;border-radius:22px;box-shadow:0 10px 30px #1b244022;padding:26px 22px;text-align:center}h1{font-size:20px;margin:6px 0 2px}.amt{font-size:38px;font-weight:800;margin:14px 0 4px;color:#13306b}
+.mute{color:#66708a;font-size:14px;margin:4px 0}.qr{width:250px;height:250px;margin:16px auto 8px}.qr svg{width:100%;height:100%}a.btn{display:block;margin:16px 0 6px;padding:14px;border-radius:14px;background:#13306b;color:#fff;font-weight:700;text-decoration:none;font-size:16px}
+.ok{font-size:54px;margin:8px 0}.small{font-size:12.5px;color:#8a92a8;margin-top:14px;line-height:1.5}img.logo{width:64px;height:64px;border-radius:16px}</style></head><body><div class="card">${body}</div></body></html>`;
+  if (!r || !c || !l) return res.status(404).send(shell(`<h1>Link not valid</h1><p class="mute">This payment link is not valid. Please contact the office.</p>`));
+  const logo = c.logo && c.logo.startsWith("data:image") ? `<img class="logo" src="${escH(c.logo)}" alt="">` : "";
+  const head = `${logo}<h1>${escH(c.name)}</h1><p class="mute">Registration payment for <b>${escH(l.name)}</b>${r.job ? " · " + escH(r.job) : ""}</p>`;
+  if (r.pay_status === "Paid") return res.send(shell(`${head}<div class="ok">✅</div><h1>Payment received</h1><p class="mute">₹${Number(r.amount).toLocaleString("en-IN")} received. Thank you!</p>`));
+  if (!st.upi || !(r.amount > 0)) return res.send(shell(`${head}<p class="mute" style="margin-top:16px">Payment details are not ready yet. Please contact the office.</p>`));
+  const upi = `upi://pay?pa=${encodeURIComponent(st.upi)}&pn=${encodeURIComponent(st.upiName || c.name)}&am=${r.amount}.00&cu=INR&tn=${encodeURIComponent("Registration " + r.id)}`;
+  const svg = await QRCode.toString(upi, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+  res.send(shell(`${head}<div class="amt">₹${Number(r.amount).toLocaleString("en-IN")}</div><p class="mute">Pay to <b>${escH(st.upiName || c.name)}</b><br>UPI ID: ${escH(st.upi)}</p>
+<div class="qr">${svg}</div><p class="mute">Scan with any UPI app – GPay, PhonePe, Paytm, BHIM</p>
+<a class="btn" href="${escH(upi)}">Pay with UPI app</a><p class="small">After paying, send the payment screenshot to the office on WhatsApp.<br>Reference: ${escH(r.id)}</p>`));
 });
 
 app.post("/api/logout", (req, res) => {
