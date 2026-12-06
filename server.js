@@ -115,6 +115,20 @@ app.get("/pay/:token", async (req, res) => {
 <a class="btn" href="${escH(upi)}">Pay with UPI app</a><p class="small">After paying, send the payment screenshot to the office on WhatsApp.<br>Reference: ${escH(r.id)}</p>`));
 });
 
+// Quotation PDF (link shared with the client on WhatsApp; the random token is the key)
+const { quotePdf } = require("./quotepdf");
+app.get("/quote/:token", (req, res) => {
+  const tk = String(req.params.token).replace(/\.pdf$/i, "");
+  const q = /^[a-f0-9]{24}$/.test(tk) ? db.prepare("SELECT * FROM quotes WHERE token=?").get(tk) : null;
+  if (!q) return res.status(404).type("text").send("This quotation link is not valid.");
+  const c = db.prepare("SELECT * FROM companies WHERE id=?").get(q.co) || {};
+  const data = J(q.data, {});
+  const fname = `${q.num} ${String(q.client || "").replace(/[^\w\- ]+/g, "").trim()}`.trim() + ".pdf";
+  res.set("Content-Type", "application/pdf").set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex")
+    .set("Content-Disposition", `${req.query.download ? "attachment" : "inline"}; filename="${fname}"`);
+  quotePdf(data, { name: c.name, color: c.color, logo: c.logo }, q.num).pipe(res);
+});
+
 app.post("/api/logout", (req, res) => {
   const sess = getSession(req);
   if (sess) {
@@ -212,7 +226,9 @@ meta.mount(app);
 setInterval(() => meta.syncAll().catch(e => console.error(e)), 60 * 60 * 1000);
 
 // ---------- web dashboard ----------
-app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h", index: "index.html" }));
-app.get(/^\/(?!api|meta).*/, (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h", index: "index.html",
+  // the page itself is always re-checked, so everyone gets new features at once
+  setHeaders: (res, file) => { if (file.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); } }));
+app.get(/^\/(?!api|meta).*/, (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "index.html")));
 
 app.listen(PORT, () => console.log(`Aadhav CRM running on http://localhost:${PORT}`));

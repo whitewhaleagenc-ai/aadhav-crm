@@ -101,6 +101,9 @@ const DEFAULT_SETTINGS = {
   breaks: [{ key: "tea1", name: "Tea break 1", min: 20 }, { key: "tea2", name: "Tea break 2", min: 20 }, { key: "lunch", name: "Lunch", min: 60 }],
 };
 
+// Small column additions for older databases
+for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
+
 const ph10 = p => String(p || "").replace(/\D/g, "").slice(-10);
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 

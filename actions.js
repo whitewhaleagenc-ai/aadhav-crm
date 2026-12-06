@@ -811,12 +811,12 @@ const A = {
     db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id);
     const ex = d.id ? db.prepare("SELECT * FROM quotes WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id) : null;
     if (ex) {
-      db.prepare("UPDATE quotes SET client=?, phone=?, data=?, total=?, updated=? WHERE id=?").run(clean.client, phone, JSON.stringify(clean), total, now(), ex.id);
+      db.prepare("UPDATE quotes SET client=?, phone=?, data=?, total=?, updated=?, token=COALESCE(token, ?) WHERE id=?").run(clean.client, phone, JSON.stringify(clean), total, now(), require("crypto").randomBytes(12).toString("hex"), ex.id);
       return { msg: `Quotation ${ex.num} saved`, id: ex.id };
     }
     const y = new Date().getFullYear(), cnt = db.prepare("SELECT COUNT(*) n FROM quotes WHERE co=? AND num LIKE ?").get(ctx.co.id, `Q-${y}-%`).n;
     const num = `Q-${y}-${String(cnt + 1).padStart(3, "0")}`;
-    const id = insert("quotes", "Q", { co: ctx.co.id, num, client: clean.client, phone, data: JSON.stringify(clean), total, by_u: ctx.user.id, by_name: ctx.user.name, t: now(), updated: now() });
+    const id = insert("quotes", "Q", { co: ctx.co.id, num, client: clean.client, phone, data: JSON.stringify(clean), total, by_u: ctx.user.id, by_name: ctx.user.name, t: now(), updated: now(), token: require("crypto").randomBytes(12).toString("hex") });
     return { msg: `Quotation ${num} saved`, id };
   },
   quoteDel(ctx, d) {
