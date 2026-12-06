@@ -182,8 +182,9 @@ async function doLogin() {
   cfg = { server, token: "", demo: false }; const b = base();
   $("lgo").disabled = true; err("");
   try {
-    const r = await fetch(b + "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login, password }) });
+    const r = await fetch(b + "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ login, password, pin: ($("lpin") || {}).value || "" }) });
     const j = await r.json().catch(() => ({}));
+    if (j.needPin && $("lpinw")) { $("lpinw").style.display = ""; $("lpinl").textContent = (j.company || "Company") + " login PIN"; if (!$("lpin").value) $("lpin").focus(); }
     if (!r.ok || !j.token) throw new Error(j.error || "Login failed");
     const st = j.state, u = st && st.S.users.find(x => x.id === st.S.me);
     if (!u) throw new Error("Login failed");
@@ -205,6 +206,7 @@ function loginView() {
   <label for="lsv">CRM website address</label><input id="lsv" inputmode="url" autocapitalize="off" placeholder="crm.yourcompany.com" value="${esc(cfg.server)}">
   <label for="lid">Phone number or email</label><input id="lid" inputmode="email" autocapitalize="off" autocomplete="username">
   <label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
+  <div id="lpinw" style="display:none"><label for="lpin" id="lpinl">Company login PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
   <p class="err" id="lerr"></p><button class="pri wide" id="lgo" data-a="login">Log in</button></div>
   <button class="ghost wide" data-a="demo">Try demo with sample data</button>
   <p class="mute small" style="text-align:center;margin-top:16px">Forgot your password? Ask your admin to reset it.</p></div>`;
@@ -454,7 +456,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { q = e.target.value; const c = $("leadlist"), tmp = document.createElement("div"); tmp.innerHTML = leadsView(); c.innerHTML = tmp.querySelector("#leadlist").innerHTML; } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && !S && (e.target.id === "lpw" || e.target.id === "lid")) doLogin(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && !S && (e.target.id === "lpw" || e.target.id === "lid" || e.target.id === "lpin")) doLogin(); });
 function logoutSheet() {
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Log out?</h2>
    <p class="mute small" style="margin:4px 0 12px">Your admin and manager will see that you logged out, with the time and your reason.</p>
