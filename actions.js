@@ -631,8 +631,15 @@ const A = {
   // ---------- companies (main admin only) ----------
   switchCompany(ctx, d, sess) {
     need(ctx.rootAdmin, "Only the main admin can switch companies", 403);
-    need(company(str(d.co, 40)), "Company not found");
-    db.prepare("UPDATE sessions SET co=? WHERE token=?").run(d.co, sess.token); return { msg: "Switched to " + company(d.co).name };
+    const c = company(str(d.co, 40)); need(c, "Company not found");
+    // A connected company that set its own login PIN can only be opened from the main panel with that PIN
+    const ph = !c.is_main && J(c.meta, {}).pinHash;
+    if (ph) {
+      const pin = String(d.pin ?? "").trim();
+      need(pin, `Enter ${c.name}'s login PIN`);
+      need(bcrypt.compareSync(pin, ph), "Wrong PIN");
+    }
+    db.prepare("UPDATE sessions SET co=? WHERE token=?").run(c.id, sess.token); return { msg: "Switched to " + c.name };
   },
   addCompany(ctx, d) {
     need(ctx.rootAdmin, "Only the main admin can add companies", 403);
@@ -700,6 +707,8 @@ const A = {
     db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id);
     // everyone else in the company logs in again with the new PIN
     db.prepare("DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE co=?) AND uid<>?").run(ctx.co.id, ctx.user.id);
+    // the main admin, if they had this company open, goes back to their own panel
+    db.prepare("UPDATE sessions SET co=NULL WHERE co=? AND uid NOT IN (SELECT id FROM users WHERE co=?)").run(ctx.co.id, ctx.co.id);
     return { msg: "Login PIN saved – everyone at " + ctx.co.name + " now needs it to log in" };
   },
 
