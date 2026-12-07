@@ -170,6 +170,8 @@ app.get("/api/state", auth, (req, res) => {
   res.json(buildState(req.sess));
 });
 
+require("./finds").mount(app, auth);
+
 app.post("/api/act", auth, (req, res) => {
   const { action: type, ...data } = req.body || {};
   try {

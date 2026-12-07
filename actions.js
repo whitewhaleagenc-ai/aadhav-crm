@@ -787,6 +787,16 @@ const A = {
     return { msg: "Marked as sent" };
   },
 
+  // ---------- Apify account for "Find leads" (Google Maps search) ----------
+  apifyToken(ctx, d) {
+    role(ctx, "Admin");
+    const t = str(d.token, 200);
+    need(!t || /^[A-Za-z0-9_\-]{20,200}$/.test(t), "That doesn't look like an Apify API token (Apify → Settings → API & Integrations)");
+    const m = J(ctx.co.meta, {}); if (t) m.apifyToken = t; else delete m.apifyToken;
+    db.prepare("UPDATE companies SET meta=? WHERE id=?").run(JSON.stringify(m), ctx.co.id);
+    return { msg: t ? "Apify token saved" : "Apify token removed" };
+  },
+
   // ---------- one-page quotations (connected companies, e.g. Creacora) ----------
   quoteSave(ctx, d) {
     need(ctx.limited, "Quotations are in the connected company workspace", 403); role(ctx, "Admin", "Sales Manager");
@@ -837,7 +847,7 @@ function run(type, ctx, data, sess) {
   need(ctx.role, "No access to this company", 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

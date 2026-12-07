@@ -19,10 +19,11 @@ async function main() {
     const name = process.env.ADMIN_NAME || await ask("Main admin full name: ");
     const login = process.env.ADMIN_LOGIN || await ask("Admin login (10-digit phone or email): ");
     const password = process.env.ADMIN_PASSWORD || await ask("Admin password (min 6 characters): ");
+    if (!password || password.length < 6) { console.log("Password must be at least 6 characters."); process.exit(1); }
     db.transaction(() => {
       db.prepare("INSERT INTO companies (id,name,short,logo,color,is_main,settings,meta,created) VALUES (?,?,?,?,?,1,?,?,?)")
         .run("aadhav", "Aadhav Consultancy", "Aadhav", "/img/aadhav-round.jpg", "#13306b", JSON.stringify(DEFAULT_SETTINGS), JSON.stringify({ connected: false, rr: 0 }), Date.now());
-      createUser("aadhav", { name, role: "Admin", phone: login.includes("@") ? "" : login, email: login.includes("@") ? login : "", password, desig: "Main admin" });
+      createUser("aadhav", { name, role: "Admin", phone: login.includes("@") ? "" : login, email: login.includes("@") ? login : (process.env.ADMIN_EMAIL || ""), password, desig: "Main admin" });
       const y = new Date().getFullYear();
       for (const [d, n] of [[`${y}-01-01`, "New Year"], [`${y}-01-15`, "Pongal"], [`${y}-01-26`, "Republic Day"], [`${y}-08-15`, "Independence Day"], [`${y}-10-02`, "Gandhi Jayanti"], [`${y}-12-25`, "Christmas"], [`${y + 1}-01-01`, "New Year"], [`${y + 1}-01-15`, "Pongal"], [`${y + 1}-01-26`, "Republic Day"]])
         db.prepare("INSERT INTO holidays (co,d,name) VALUES ('aadhav',?,?)").run(d, n);
