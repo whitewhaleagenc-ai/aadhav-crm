@@ -1374,12 +1374,11 @@ async function qSendPdf(){const q=QED.q;if(!q.client)return toast("Enter the cli
 
 /* ---------- Find leads with Apify (Google Maps: businesses all over India, e.g. without a website) ---------- */
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
- add(NAV.Admin,"find","Find leads (Apify)","leads");add(NAV["Sales Manager"],"find","Find leads (Apify)","leads");
  add(NAV_LIM.Admin,"find","Find leads (Apify)","leads");add(NAV_LIM["Sales Manager"],"find","Find leads (Apify)","leads")})();
 let FV=null,FSEL=new Set(),FPOLL=null;
 const fstat=f=>f.status==="DONE"?`<span class="stage ok">${f.count} found</span>`:f.status==="FAILED"?`<span class="stage bad">Failed</span>`:`<span class="stage wait">Searching…</span>`;
 VIEWS.find=me=>{const F=S.finds||[],ap=S.apify||{};
- const tokenCard=me.role==="Admin"?`<details class="card" style="margin-top:16px" ${ap.any?"":"open"}><summary style="cursor:pointer;font-weight:700">Apify account ${ap.any?(ap.own?`✓ connected (…${esc(ap.last4)})`:"✓ using the main company's account"):"– not connected"}</summary>
+ const tokenCard=me.role==="Admin"?`<details class="card" style="margin-top:16px" ${ap.any?"":"open"}><summary style="cursor:pointer;font-weight:700">Apify account ${ap.any?(`✓ connected (…${esc(ap.last4)})`):"– not connected"}</summary>
  <p class="mute" style="font-size:13.5px">Sign up at apify.com → Settings → API &amp; Integrations → copy the <b>Personal API token</b> and paste it here. Searches use that account's Apify credit (about $4–7 per 1,000 places found).</p>
  <div class="row"><input id="aptok" type="password" autocomplete="off" placeholder="apify_api_…" style="flex:1;min-width:240px"><button class="pri" data-y="aptok">Save token</button>${ap.own?'<button class="ghost" data-y="aptokdel">Remove</button>':""}</div><p id="aperr" class="red" style="min-height:18px;margin:6px 0 0"></p></details>`:"";
  if(FV)return findResults(me);

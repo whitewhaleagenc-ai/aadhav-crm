@@ -790,6 +790,7 @@ const A = {
   // ---------- Apify account for "Find leads" (Google Maps search) ----------
   apifyToken(ctx, d) {
     role(ctx, "Admin");
+    need(ctx.limited, "Find leads is only in the Crescora panel", 403);
     const t = str(d.token, 200);
     need(!t || /^[A-Za-z0-9_\-]{20,200}$/.test(t), "That doesn't look like an Apify API token (Apify → Settings → API & Integrations)");
     const m = J(ctx.co.meta, {}); if (t) m.apifyToken = t; else delete m.apifyToken;

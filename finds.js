@@ -11,12 +11,8 @@ const now = () => Date.now();
 const str = (v, n = 200) => String(v ?? "").trim().slice(0, n);
 const need = (c, m, code = 400) => { if (!c) throw new Fail(m, code); };
 
-function tokenFor(co) {
-  const own = J(co.meta, {}).apifyToken;
-  if (own) return own;
-  const main = db.prepare("SELECT meta FROM companies WHERE is_main=1").get();
-  return main ? J(main.meta, {}).apifyToken || "" : "";
-}
+// Only connected companies (e.g. Crescora) use Find leads, each with its own Apify account
+function tokenFor(co) { return co.is_main ? "" : J(co.meta, {}).apifyToken || ""; }
 async function apify(pathq, token, opts = {}) {
   const r = await fetch(`${API}${pathq}${pathq.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`, {
     ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) }, signal: AbortSignal.timeout(30000) });
@@ -41,6 +37,7 @@ const row = f => ({ id: f.id, q: f.query, loc: f.loc, max: f.maxn, nosite: !!f.n
 function mount(app, auth) {
   const guard = (req) => {
     need(!req.ctx.guest, "Not available", 403);
+    need(!req.ctx.co.is_main, "Find leads is only in the Crescora panel", 403);
     need(["Admin", "Sales Manager"].includes(req.ctx.role), "Only the admin or a manager can search for leads", 403);
   };
   const handle = fn => async (req, res) => {

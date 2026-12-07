@@ -113,8 +113,8 @@ function dataFor(coId, ctx, opts = {}) {
     regs: c.is_main ? regsFor(coId, workerOnly) : [],
     quotes: !c.is_main && ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM quotes WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(q => ({ id: q.id, num: q.num, token: q.token || "", client: q.client, phone: q.phone || "", total: q.total, byName: q.by_name, t: q.t, updated: q.updated, q: J(q.data, {}) })) : [],
-    finds: ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM finds WHERE co=? ORDER BY t DESC LIMIT 30").all(coId).map(require("./finds").row) : [],
-    apify: { own: !!m.apifyToken, last4: m.apifyToken ? String(m.apifyToken).slice(-4) : "", any: !!(m.apifyToken || J((db.prepare("SELECT meta FROM companies WHERE is_main=1").get() || {}).meta, {}).apifyToken) },
+    finds: !c.is_main && ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM finds WHERE co=? ORDER BY t DESC LIMIT 30").all(coId).map(require("./finds").row) : [],
+    apify: { own: !!m.apifyToken, last4: m.apifyToken ? String(m.apifyToken).slice(-4) : "", any: !c.is_main && !!m.apifyToken },
     quoteFrom: !c.is_main ? (m.quoteFrom || null) : null, quoteTerms: !c.is_main ? (m.quoteTerms || "") : "",
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
     storage: require("./storage").label(),
