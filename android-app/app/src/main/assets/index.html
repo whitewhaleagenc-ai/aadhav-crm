@@ -67,7 +67,7 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 .callbtn{width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
 .callbtn svg{width:20px;height:20px}
 .chip{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#e8eefb;color:var(--navy2);white-space:nowrap}
-.c-New{background:#e8eefb;color:#1d4ed8}.c-Interested{background:#e5f5ec;color:var(--green)}.c-Call-back{background:#fff3dc;color:var(--amber)}
+.c-New{background:#e8eefb;color:#1d4ed8}.c-Interested{background:#e5f5ec;color:var(--green)}.c-Follow-up{background:#efe6ff;color:#6a3fc2}.c-Call-back{background:#fff3dc;color:var(--amber)}
 .c-Busy{background:#fdeee2;color:#c05621}.c-Not-reachable{background:#eef0f4;color:#4a5068}.c-Not-interested{background:#fbe9e6;color:var(--red)}.c-Converted{background:#e3f6ee;color:#0f7a4c}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;margin:0 -2px}
 .chips button{min-height:36px;padding:6px 13px;font-size:13px;white-space:nowrap;border-radius:20px;flex:none}
@@ -101,7 +101,7 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 "use strict";
 /* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
 const NATIVE = !!window.Android;
-const STATUSES = ["Interested","Call back","Busy","Not reachable","Not interested","Converted"];
+const STATUSES = ["Interested","Follow-up","Call back","Busy","Not reachable","Not interested","Converted"];
 const LEAVE_TYPES = ["Casual leave","Sick leave","Half day","Emergency leave"];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -262,7 +262,7 @@ function breakBox(br) {
   return `<div style="margin-top:12px;text-align:center"><div class="mute small">${esc(b.name)} · ${b.min} min</div><div class="timer" id="btimer">${left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000)}</div>${left < 0 ? '<p class="red small" style="margin:-6px 0 10px">Break time is over</p>' : ""}<button class="pri wide" data-a="breakend">End break</button></div>`;
 }
 function leadsView() {
-  const F = ["All", "New", "Call back", "Interested", "Busy", "Not reachable", "Converted", "Not interested"];
+  const F = ["All", "New", "Follow-up", "Call back", "Interested", "Busy", "Not reachable", "Converted", "Not interested"];
   let ls = myLeads(); if (filter !== "All") ls = ls.filter(l => l.status === filter);
   const t = q.toLowerCase().trim(); if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city).toLowerCase().includes(t));
   ls.sort((a, b) => b.created - a.created);

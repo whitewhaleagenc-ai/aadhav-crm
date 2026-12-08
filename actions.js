@@ -6,7 +6,7 @@ const path = require("path");
 const { db, J, ph10, insert, DEFAULT_SETTINGS } = require("./db");
 const { company } = require("./state");
 
-const STATUSES = ["New", "Interested", "Call back", "Busy", "Not reachable", "Not interested", "Converted"];
+const STATUSES = ["New", "Interested", "Follow-up", "Call back", "Busy", "Not reachable", "Not interested", "Converted"];
 const SOURCES = ["Manual", "Apna", "Naukri", "WorkIndia", "Indeed", "Foundit", "Apify", "LinkedIn", "Open source", "Google",
   "WhatsApp", "Facebook", "Instagram", "Walk-in", "Phone call", "Referral", "Website"];
 const ROLES = ["Admin", "Sales Manager", "Sales Worker"];
