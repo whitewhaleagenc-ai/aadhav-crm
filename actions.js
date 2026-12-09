@@ -111,6 +111,7 @@ function addLeadRow(coId, l) {
 // Every new lead of the main company is also copied to connected companies (e.g. Creacora) that have
 // "Copy new leads" switched on. Each company then works its own copy; the copy goes to the next worker in turn.
 function copyToConnected(coId, srcId, l) {
+  return; // Leads are private to each company – nothing is copied between companies
   const src = company(coId); if (!src || !src.is_main) return;
   for (const c of db.prepare("SELECT * FROM companies WHERE is_main=0").all()) {
     if (J(c.meta, {}).copyLeads === false) continue;
@@ -676,6 +677,7 @@ const A = {
 
   // ---------- main panel access ----------
   reqAccess(ctx, d) {
+    need(false, "Leads are private to each company – the panels are not shared", 403);
     need(ctx.limited && ctx.co.id === ctx.user.co, "Only connected companies can ask for access");
     need(!db.prepare("SELECT 1 FROM access WHERE uid=? AND status IN ('Pending','Approved')").get(ctx.user.id), "You already have a request");
     insert("access", "AR", { from_co: ctx.co.id, uid: ctx.user.id, name: ctx.user.name, role: ctx.user.role, reason: str(d.reason, 300), status: "Pending", t: now() });
@@ -691,6 +693,7 @@ const A = {
     return { msg: d.status === "Approved" ? "Access approved" : d.status === "Removed" ? "Access removed" : "Request rejected" };
   },
   guestEnter(ctx, d, sess) {
+    need(false, "Leads are private to each company – the panels are not shared", 403);
     const r = db.prepare("SELECT * FROM access WHERE uid=? AND status='Approved' ORDER BY t DESC LIMIT 1").get(ctx.user.id);
     need(r, "Access is not approved");
     db.prepare("UPDATE sessions SET guest=? WHERE token=?").run(r.id, sess.token); return { msg: "Viewing Aadhav main panel (read-only)" };
@@ -846,6 +849,9 @@ function run(type, ctx, data, sess) {
   need(fn, "Unknown action", 404);
   if (ctx.guest) need(GUEST_OK.has(type), "Read-only view", 403);
   need(ctx.role, "No access to this company", 403);
+  // The main admin visiting a connected company can manage its logins, but not see or touch its leads
+  if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
+    `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken"].includes(type), "Not available in this workspace", 403);

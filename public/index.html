@@ -464,10 +464,10 @@ function bulkModal(){bulk=[];modal(`<h2>Upload leads</h2><p class="mute" style="
 function switchCo(co){if(co===CO)return;api("switchCompany",{co},{noRender:true}).then(j=>{if(!j)return;F={q:"",status:"",worker:"",source:""};calUser=null;calMonth=0;view="dashboard";location.hash="dashboard";render()})}
 function switchCompany(co){switchCo(co)}
 function companiesView(){const cos=Object.entries(BRANDS);
- return `<p class="mute" style="margin:0 0 14px">Every new lead added to the main company is also copied to connected companies that have <b>Copy new leads</b> ticked (each company works its own copy). Connected companies work in a leads-only workspace (dashboard, leads, follow-ups, lead history, users). To view the Aadhav main panel they must ask for access. Switch between them from the sidebar or your profile menu.</p>
+ return `<p class="mute" style="margin:0 0 14px">Each company has its own private leads – leads are <b>not shared</b> between companies. Connected companies work in their own workspace (dashboard, leads, follow-ups, quotations, Find leads, users). From here you can add a company and manage its logins; its leads stay private to its own team.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><div class="card scroll"><h2 style="margin-bottom:8px">Companies</h2><table class="stack"><thead><tr><th>Company</th><th>Admin</th><th>Team</th><th>Leads</th><th></th></tr></thead><tbody>
  ${cos.map(([k,B])=>`<tr><td><div class="row" style="flex-wrap:nowrap">${B.logo?`<img src="${esc(B.logo)}" alt="" style="width:36px;height:36px;border-radius:11px;box-shadow:var(--sm)">`:`<span class="av" style="background:${esc(B.color)};color:#fff">${esc(B.name[0])}</span>`}<div><b>${esc(B.name)}</b>${B.main?'<br><span class="mute" style="font-size:12px">Main company</span>':""}</div></div></td>
-  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.leads??"—"}${!B.main?`<br><label class="row" style="margin:6px 0 0;gap:6px;flex-wrap:nowrap;font-size:12.5px;cursor:pointer" title="Every new lead added to the main company is also added here"><input type="checkbox" data-copyco="${esc(k)}" ${B.copyLeads?"checked":""} style="width:18px;height:18px;min-height:0;margin:0"> Copy new leads</label>`:""}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':`<button class="pri" data-switch="${esc(k)}">Open</button>`}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.main?(B.leads??"—"):'<span class="mute" style="font-size:12.5px">🔒 Private</span>'}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':`<button class="pri" data-switch="${esc(k)}">Open</button>`}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h2>Add company</h2>
  <label for="cn">Company name</label><input id="cn" placeholder="e.g. Brightpath Realty">
  <label for="clogo">Logo (optional)</label><div class="row" style="flex-wrap:nowrap"><img id="clprev" alt="" style="width:46px;height:46px;border-radius:14px;box-shadow:var(--sm);display:none"><input id="clogo" type="file" accept="image/*"></div>
@@ -1444,6 +1444,15 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
 {const _r=render;render=(...a)=>{const hide=S&&S.me&&LIM()&&!rootAdmin&&!guest;
  if(hide&&view==="main-access"){view="dashboard";location.hash="dashboard"}
  const x=_r(...a);if(hide)document.querySelectorAll('a[href="#main-access"]').forEach(el=>el.remove());try{document.title=(S&&S.me?BR().name:"Sales")+" CRM"}catch(err){}return x}}
+
+/* ---------- v7: leads are private to each company ---------- */
+// The main admin visiting a connected company only manages its team; leads pages show a private notice
+{const LEADPAGES=["leads","new-leads","followups","quotations","quotes","find","calls","history"];
+ const priv=()=>S&&S.private&&LIM();
+ const note=()=>`<div class="card" style="max-width:640px"><h2>🔒 ${esc(BR().name)}'s leads are private</h2><p class="mute" style="margin:6px 0 0">Leads are not shared between companies. Only ${esc(BR().name)}'s own team can see and work on its leads, follow-ups, calls and quotations. From here you can only manage its <a href="#users">Users</a>.</p></div>`;
+ for(const k of LEADPAGES){const base=VIEWS[k];if(base)VIEWS[k]=me=>priv()?note():base(me)}
+ const bd=VIEWS.dashboard;VIEWS.dashboard=me=>priv()?note():bd(me);
+ const _r=render;render=(...a)=>{const x=_r(...a);if(priv())document.querySelectorAll('nav a').forEach(el=>{const h=(el.getAttribute("href")||"").slice(1);if(LEADPAGES.includes(h)||h==="find"||h==="quotes")el.remove()});return x}}
 }
 </script>
 </body>

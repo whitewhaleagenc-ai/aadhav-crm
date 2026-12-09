@@ -199,6 +199,7 @@ function callFor(req) {
   const ctx = req.ctx;
   if (ctx.guest) { const main = db.prepare("SELECT id FROM companies WHERE is_main=1").get(); return c.co === main.id ? c : null; }
   if (c.co !== ctx.co.id) return null;
+  if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) return null; // connected company's calls are private
   if (ctx.role === "Sales Worker" && c.worker !== ctx.user.id) return null;
   return c;
 }

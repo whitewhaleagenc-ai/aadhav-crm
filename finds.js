@@ -38,6 +38,7 @@ function mount(app, auth) {
   const guard = (req) => {
     need(!req.ctx.guest, "Not available", 403);
     need(!req.ctx.co.is_main, "Find leads is only in the Crescora panel", 403);
+    need(!(req.ctx.rootAdmin && req.ctx.user.co !== req.ctx.co.id), `${req.ctx.co.name}'s leads are private to ${req.ctx.co.name}`, 403);
     need(["Admin", "Sales Manager"].includes(req.ctx.role), "Only the admin or a manager can search for leads", 403);
   };
   const handle = fn => async (req, res) => {

@@ -36,7 +36,7 @@ function context(sess) {
   let co = sess.co && rootAdmin ? company(sess.co) : home;
   if (!co) co = home;
   const role = co.id === user.co ? user.role : (rootAdmin ? "Admin" : null);
-  return { user, home, main, co, role, rootAdmin, limited: !co.is_main, guest: sess.guest || null };
+  return { user, home, main, co, role, rootAdmin, limited: !co.is_main, guest: null }; // shared "guest" viewing between companies is switched off
 }
 
 function leadRows(coId, workerId) {
@@ -127,7 +127,7 @@ function buildState(sess) {
   const { user, main, co, role, rootAdmin } = ctx;
 
   // Guest = person from a connected company viewing the main panel, read-only
-  if (ctx.guest) {
+  if (ctx.guest && false) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
@@ -140,6 +140,8 @@ function buildState(sess) {
   }
 
   const S = dataFor(co.id, ctx, { workerId: role === "Sales Worker" ? user.id : null });
+  // Leads are private to each company: the main admin visiting a connected company sees its team, not its leads
+  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.quotes = []; S.finds = []; S.regs = []; S.trash = []; S.private = true; }
   if (role === "Sales Worker") {
     // workers see their team mates' names for history, but nothing else about them
     S.users = db.prepare("SELECT * FROM users WHERE co=? AND active=1").all(co.id).map(publicUser);
@@ -166,7 +168,7 @@ function buildState(sess) {
   for (const c of all) {
     const stats = rootAdmin ? {
       users: db.prepare("SELECT COUNT(*) n FROM users WHERE co=? AND active=1").get(c.id).n,
-      leads: db.prepare("SELECT COUNT(*) n FROM leads WHERE co=?").get(c.id).n,
+      leads: c.is_main ? db.prepare("SELECT COUNT(*) n FROM leads WHERE co=?").get(c.id).n : null,
       admin: (db.prepare("SELECT name FROM users WHERE co=? AND role='Admin' AND active=1 ORDER BY n LIMIT 1").get(c.id) || {}).name || "—",
     } : null;
     brands[c.id] = brandOf(c, stats);
