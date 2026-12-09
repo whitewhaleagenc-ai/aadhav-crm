@@ -182,7 +182,75 @@ function ensureReg(ctx, l, d = {}) {
   return id;
 }
 
+// ---------- connected-company projects (Crescora): converted lead → quotation → advance → work → delivered → full payment ----------
+const P_STAGES = ["New", "Quotation sent", "Advance paid", "Work in progress", "Delivered", "Full payment received", "Cancelled"];
+const pIdx = s => P_STAGES.indexOf(s);
+function projFor(ctx, id) {
+  const p = db.prepare("SELECT * FROM projects WHERE id=? AND co=?").get(str(id, 40), ctx.co.id); need(p, "Project not found", 404);
+  leadFor(ctx, p.lead); return p;
+}
+function projLog(ctx, p, text) {
+  const log = J(db.prepare("SELECT log FROM projects WHERE id=?").get(p.id).log, []); log.push({ t: now(), by: ctx.user.name, text });
+  db.prepare("UPDATE projects SET log=?, updated=? WHERE id=?").run(JSON.stringify(log.slice(-200)), now(), p.id);
+  note(ctx, p.lead, "Project: " + text);
+}
+function ensureProj(ctx, l) {
+  const ex = db.prepare("SELECT id FROM projects WHERE co=? AND lead=?").get(ctx.co.id, l.id); if (ex) return ex.id;
+  const id = insert("projects", "P", { co: ctx.co.id, lead: l.id, stage: "New", pay_token: require("crypto").randomBytes(12).toString("hex"), log: "[]", by_u: ctx.user.id, created: now(), updated: now() });
+  projLog(ctx, { id, lead: l.id }, "Project started (lead converted)");
+  return id;
+}
+const rupee = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+// Saving a quotation from a project links it and moves a new project to "Quotation sent"
+function linkQuote(ctx, projId, quoteId, total) {
+  if (!projId) return;
+  const p = db.prepare("SELECT * FROM projects WHERE id=? AND co=?").get(str(projId, 40), ctx.co.id); if (!p) return;
+  const t = Math.round(total);
+  db.prepare("UPDATE projects SET quote=?, stage=CASE WHEN stage='New' THEN 'Quotation sent' ELSE stage END, total=CASE WHEN bal_paid_at IS NULL AND total=0 THEN ? ELSE total END, updated=? WHERE id=?").run(quoteId, t, now(), p.id);
+  projLog(ctx, p, "Quotation linked" + (p.stage === "New" ? " – stage: Quotation sent" : ""));
+}
 const A = {
+  projStart(ctx, d) {
+    need(ctx.limited, "Not available", 403);
+    const l = leadFor(ctx, d.lead); need(l.status === "Converted", "Mark the lead as Converted first");
+    return { msg: "Project ready", projId: ensureProj(ctx, l) };
+  },
+  projSave(ctx, d) {
+    need(ctx.limited, "Not available", 403); role(ctx, "Admin", "Sales Manager");
+    const p = projFor(ctx, d.id);
+    const total = Math.round(+d.total || 0), advance = Math.round(+d.advance || 0);
+    need(total >= 0 && total <= 100000000 && advance >= 0, "Check the amounts");
+    need(advance <= total, "Advance can't be more than the total");
+    if (p.adv_paid_at) need(advance === p.advance, "Advance is already received – it can't change");
+    if (p.bal_paid_at) need(total === p.total, "Full payment is already received – the total can't change");
+    db.prepare("UPDATE projects SET total=?, advance=?, updated=? WHERE id=?").run(total, advance, now(), p.id);
+    projLog(ctx, p, `Amounts saved – total ${rupee(total)}, advance ${rupee(advance)}, balance ${rupee(total - advance)}`);
+    return { msg: "Project saved" };
+  },
+  projStage(ctx, d) {
+    need(ctx.limited, "Not available", 403); role(ctx, "Admin", "Sales Manager");
+    const p = projFor(ctx, d.id), st = d.stage; need(P_STAGES.includes(st), "Pick a stage");
+    if (st === p.stage) return { msg: "No change" };
+    let adv = p.adv_paid_at, bal = p.bal_paid_at;
+    if (st === "Advance paid") { need(p.advance > 0, "Enter the advance amount first"); adv = adv || now(); }
+    if (st === "Full payment received") { need(p.total > 0, "Enter the total amount first"); bal = bal || now(); if (p.advance > 0) adv = adv || bal; }
+    if (st !== "Cancelled") { if (pIdx(st) < pIdx("Advance paid")) adv = null; if (pIdx(st) < pIdx("Full payment received")) bal = null; }
+    db.prepare("UPDATE projects SET stage=?, adv_paid_at=?, bal_paid_at=?, updated=? WHERE id=?").run(st, adv, bal, now(), p.id);
+    projLog(ctx, p, `Stage: ${st}${st === "Advance paid" ? " (" + rupee(p.advance) + ")" : st === "Full payment received" ? " (" + rupee(p.total) + ")" : ""}`);
+    return { msg: "Stage: " + st };
+  },
+  projQr(ctx, d) {
+    need(ctx.limited, "Not available", 403);
+    const p = projFor(ctx, d.id);
+    need(settingsOf(ctx.co.id).upi, "Ask the admin to add the company UPI ID (Profile → Payment QR)");
+    const due = !p.adv_paid_at && p.advance > 0 ? ["advance", p.advance] : !p.bal_paid_at && p.total - (p.adv_paid_at ? p.advance : 0) > 0 ? ["balance", p.total - (p.adv_paid_at ? p.advance : 0)] : null;
+    need(due, p.total ? "Nothing to pay – already paid" : "Enter the total and advance first");
+    db.prepare("UPDATE projects SET qr_sent_at=? WHERE id=?").run(now(), p.id);
+    projLog(ctx, p, `Payment QR for ${due[0]} (${rupee(due[1])}) sent on WhatsApp`);
+    return { msg: "Payment QR sent" };
+  },
+
   // ---------- presence ----------
   heartbeat(ctx) { db.prepare("UPDATE users SET last_seen=?, status=CASE WHEN status='off' THEN 'online' ELSE status END WHERE id=?").run(now(), ctx.user.id); return { quiet: true }; },
 
@@ -310,6 +378,7 @@ const A = {
     const fu = followFor(d.status, d.follow);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text);
+    if (d.status === "Converted" && ctx.limited) { const projId = ensureProj(ctx, { ...l, status: d.status }); return { msg: "Lead converted – set the project amounts", projId }; }
     if (d.status === "Converted" && !ctx.limited) { const regId = ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – now send the payment QR", regId }; }
     return { msg: "Lead updated" };
   },
@@ -514,8 +583,13 @@ const A = {
   },
   holidayDel(ctx, d) { mainOnly(ctx); return A.del(ctx, { kind: "holiday", id: d.d }); },
   settingsSave(ctx, d) {
-    mainOnly(ctx); role(ctx, "Admin");
+    role(ctx, "Admin");
     const s = settingsOf(ctx.co.id);
+    if (ctx.limited) {
+      need(d.upi !== undefined, "Not available in this workspace", 403);
+      const u = str(d.upi, 80); need(!u || /^[\w.\-]{2,}@[a-zA-Z][\w.]{1,}$/.test(u), "Check the UPI ID (like name@okhdfcbank)"); s.upi = u; s.upiName = str(d.upiName, 60);
+      db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(s), ctx.co.id); return { msg: "UPI saved" };
+    }
     const n = (v, min, max, def) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def; };
     s.idle = n(d.idle, 1, 240, s.idle); s.target = n(d.target, 1, 1000, s.target); s.casual = n(d.casual, 0, 365, s.casual); s.sick = n(d.sick, 0, 365, s.sick);
     if (/^\d{2}:\d{2}$/.test(d.late || "")) s.late = d.late;
@@ -826,12 +900,12 @@ const A = {
     const ex = d.id ? db.prepare("SELECT * FROM quotes WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id) : null;
     if (ex) {
       db.prepare("UPDATE quotes SET client=?, phone=?, data=?, total=?, updated=?, token=COALESCE(token, ?) WHERE id=?").run(clean.client, phone, JSON.stringify(clean), total, now(), require("crypto").randomBytes(12).toString("hex"), ex.id);
-      return { msg: `Quotation ${ex.num} saved`, id: ex.id };
+      linkQuote(ctx, d.proj, ex.id, total); return { msg: `Quotation ${ex.num} saved`, id: ex.id };
     }
     const y = new Date().getFullYear(), cnt = db.prepare("SELECT COUNT(*) n FROM quotes WHERE co=? AND num LIKE ?").get(ctx.co.id, `Q-${y}-%`).n;
     const num = `Q-${y}-${String(cnt + 1).padStart(3, "0")}`;
     const id = insert("quotes", "Q", { co: ctx.co.id, num, client: clean.client, phone, data: JSON.stringify(clean), total, by_u: ctx.user.id, by_name: ctx.user.name, t: now(), updated: now(), token: require("crypto").randomBytes(12).toString("hex") });
-    return { msg: `Quotation ${num} saved`, id };
+    linkQuote(ctx, d.proj, id, total); return { msg: `Quotation ${num} saved`, id };
   },
   quoteDel(ctx, d) {
     need(ctx.limited, "Not available", 403); role(ctx, "Admin", "Sales Manager");
@@ -854,8 +928,8 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
-module.exports = { run, Fail, createUser, addLeadRow, pickWorker, STATUSES, SOURCES };
+module.exports = { P_STAGES, run, Fail, createUser, addLeadRow, pickWorker, STATUSES, SOURCES };

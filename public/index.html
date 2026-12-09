@@ -1301,7 +1301,7 @@ function qPrintHtml(q,num){const c=qCalc(q),B=BR(),fr=q.from||{},dd=s=>s?s.split
  ${q.terms?`<div style="margin-top:18px"><div class="lbl">Terms & notes</div><div style="white-space:pre-line">${esc(q.terms)}</div></div>`:""}
  <div style="margin-top:40px;text-align:right">For <b>${esc(fr.name||B.name)}</b><br><br><br>Authorised signatory</div></div>`}
 function qWaText(q,num){const c=qCalc(q);return `Dear ${q.client},\n\nPlease find our quotation ${num||""}${q.subject?" for "+q.subject:""}:\n\n${q.items.map((i,n)=>`${n+1}. ${i.d} – ${+i.qty||0} × ${inr(i.rate)} = ${inr((+i.qty||0)*(+i.rate||0))}`).join("\n")}\n\nSubtotal: ${inr(c.sub)}${c.disc?`\nDiscount: − ${inr(c.disc)}`:""}\nGST ${q.gst}%: ${inr(c.tax)}\n*Total: ${inr(c.total)}*${q.valid?`\n\nValid until ${q.valid.split("-").reverse().join("-")}.`:""}\n\nRegards,\n${(q.from||{}).name||BR().name}`}
-async function qSave(){const er=m=>{const e=document.getElementById("qerr");if(e)e.textContent=m};const j=await api("quoteSave",{id:QED.id,q:QED.q},{err:er,noRender:true});
+async function qSave(){const er=m=>{const e=document.getElementById("qerr");if(e)e.textContent=m};const j=await api("quoteSave",{id:QED.id,q:QED.q,proj:QED.proj||null},{err:er,noRender:true});
  if(j){QSEL=j.id;const s=(S.quotes||[]).find(x=>x.id===j.id);QED=s?{id:s.id,num:s.num,q:JSON.parse(JSON.stringify(s.q))}:QED;render()}return j}
 
 /* ---------- clicks ---------- */
@@ -1481,7 +1481,61 @@ function missRecCard(me){const mgr=["Admin","Sales Manager"].includes(me.role),m
 
 /* ---------- Converted page (sidebar): every converted lead with its registration stage ---------- */
 VIEWS.converted=me=>{const mine=l=>me.role!=="Sales Worker"||l.assigned===me.id,ls=S.leads.filter(l=>l.status==="Converted"&&mine(l)).sort((a,b)=>(b.updated||b.t||0)-(a.updated||a.t||0));
- return `<div class="card"><h2>Converted leads (${ls.length})</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">${LIM()?"All leads marked Converted. Use Update to add a note or change the status.":"Change the stage from the dropdown. Leads with no registration yet have a “Start registration” button."}</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Phone</th><th>Worker</th><th>${LIM()?"Converted on":"Stage"}</th><th></th></tr></thead><tbody>${ls.map(l=>{const r=LIM()?null:regOf(l.id);return `<tr><td><b>${esc(l.name||"—")}</b></td><td>${esc(l.phone||"")}</td><td>${esc((U(l.assigned)||{}).name||"—")}</td><td>${LIM()?`<span class="mute">${esc(fmtDT(l.updated||l.t||0))}</span>`:r?(isMgr()?stageSel(r):stageTag(r)):'<span class="mute">Not started</span>'}</td><td>${LIM()?`<button class="pri" data-upd="${esc(l.id)}">Update</button> <a href="#history-${esc(l.id)}" style="color:var(--blue);font-weight:600">History</a>`:r?`<button data-y="regopen" data-id="${esc(r.id)}">Open</button>`:`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mute">No converted leads yet</td></tr>`}</tbody></table></div></div>`};
+ if(LIM())return projPage(me,ls);
+ return `<div class="card"><h2>Converted leads (${ls.length})</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">Change the stage from the dropdown. Leads with no registration yet have a “Start registration” button.</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Phone</th><th>Worker</th><th>Stage</th><th></th></tr></thead><tbody>${ls.map(l=>{const r=regOf(l.id);return `<tr><td><b>${esc(l.name||"—")}</b></td><td>${esc(l.phone||"")}</td><td>${esc((U(l.assigned)||{}).name||"—")}</td><td>${r?(isMgr()?stageSel(r):stageTag(r)):'<span class="mute">Not started</span>'}</td><td>${r?`<button data-y="regopen" data-id="${esc(r.id)}">Open</button>`:`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mute">No converted leads yet</td></tr>`}</tbody></table></div></div>`};
+
+/* ---------- v10: Crescora projects (converted lead → quotation → advance → work → delivered → full payment) ---------- */
+const P_STAGES=["New","Quotation sent","Advance paid","Work in progress","Delivered","Full payment received","Cancelled"];
+const projOf=lid=>(S.projects||[]).find(p=>p.lead===lid),projById=id=>(S.projects||[]).find(p=>p.id===id);
+const pPaid=p=>p.bal_paid_at?p.total:p.adv_paid_at?p.advance:0,pBal=p=>Math.max(0,(p.total||0)-pPaid(p));
+const pDue=p=>{if(!p.adv_paid_at&&p.advance>0&&!p.bal_paid_at)return ["Advance",p.advance];const b=pBal(p);return !p.bal_paid_at&&b>0?["Balance",b]:null};
+const P_COL={"New":"#6b7280","Quotation sent":"#2563eb","Advance paid":"#0d9488","Work in progress":"#d97706","Delivered":"#7c3aed","Full payment received":"#16a34a","Cancelled":"#dc2626"};
+const pTag=p=>`<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:#fff;background:${P_COL[p.stage]||"#666"}">${esc(p.stage)}</span>`;
+const pSel=p=>`<select data-pstage="${esc(p.id)}" aria-label="Stage" style="min-width:180px;min-height:38px;padding:4px 8px">${P_STAGES.map(x=>`<option ${x===p.stage?"selected":""}>${x}</option>`).join("")}</select>`;
+const ppUrl=p=>`${location.origin}/pp/${p.pay_token}`;
+function ppText(p){const l=L(p.lead),d=pDue(p);return `Hello ${(l.name||"").split(" ")[0]},\n\nThank you for choosing ${BR().name}.\n\n${d[0]} payment: ${inr(d[1])}${p.total?`\nProject total: ${inr(p.total)}`:""}\nPay by UPI – scan the QR or tap "Pay with UPI app":\n${ppUrl(p)}\n\nAfter paying, please send the payment screenshot here.\n– ${BR().name}`}
+function projPage(me,ls){const mgr=isMgr();
+ return `<div class="card"><h2>Converted leads (${ls.length})</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">Each converted lead is a project: quotation → advance → work → delivered → full payment.${mgr?" Change the stage from the dropdown; open a project for amounts, payment QR and quotation.":""}</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Phone</th><th>Worker</th><th>Total</th><th>Paid</th><th>Balance</th><th>Stage</th><th></th></tr></thead><tbody>${ls.map(l=>{const p=projOf(l.id);
+  return `<tr><td><b>${esc(l.name||"—")}</b></td><td>${esc(l.phone||"")}</td><td>${esc((U(l.assigned)||{}).name||"—")}</td>${p?`<td>${p.total?inr(p.total):'<span class="mute">—</span>'}</td><td>${pPaid(p)?inr(pPaid(p)):'<span class="mute">—</span>'}</td><td>${p.total?inr(pBal(p)):'<span class="mute">—</span>'}</td><td>${mgr?pSel(p):pTag(p)}</td><td style="white-space:nowrap"><button class="pri" data-y="popen" data-id="${esc(p.id)}">Open</button></td>`:`<td colspan="4" class="mute">Not started</td><td><button class="pri" data-y="pstart" data-lead="${esc(l.id)}">Start project</button></td>`}</tr>`}).join("")||`<tr><td colspan="8" class="mute">No converted leads yet</td></tr>`}</tbody></table></div></div>`}
+function projModal(id){const p=projById(id);if(!p)return close();const l=L(p.lead),mgr=isMgr(),upi=S.settings.upi,due=pDue(p),q=p.quote&&(S.quotes||[]).find(x=>x.id===p.quote);
+ const box=(t,body)=>`<div class="regsec"><h3>${t}</h3>${body}</div>`;
+ modal(`<div class="wide"><div class="row"><h2 style="margin:0">Project · ${esc(l.name)}</h2><span class="sp"></span>${pTag(p)}</div>
+ <p class="mute" style="margin:4px 0 0;font-size:13px">${esc(p.id)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""}</p>
+ ${box("💰 Amounts",`<div class="row"><div style="flex:1;min-width:140px"><label for="ptot">Total (₹)</label><input id="ptot" inputmode="numeric" value="${p.total||""}" ${!mgr||p.bal_paid_at?"disabled":""} oninput="this.value=this.value.replace(/\D/g,'')"></div><div style="flex:1;min-width:140px"><label for="padv">Advance (₹)</label><input id="padv" inputmode="numeric" value="${p.advance||""}" ${!mgr||p.adv_paid_at?"disabled":""} oninput="this.value=this.value.replace(/\D/g,'')"></div></div>
+  <p class="mute" style="margin:8px 0 0">Paid: <b>${inr(pPaid(p))}</b> · Balance: <b>${inr(pBal(p))}</b>${p.adv_paid_at?` · Advance received ${fmtDT(p.adv_paid_at)}`:""}${p.bal_paid_at?` · Fully paid ${fmtDT(p.bal_paid_at)}`:""}</p>
+  ${mgr?`<div class="regbtns"><button class="ghost" data-y="psave" data-id="${esc(p.id)}">Save amounts</button></div>`:""}`)}
+ ${box("📲 Payment QR on WhatsApp",`${!upi?`<p class="red" style="margin:0 0 6px">The company UPI ID is not set. ${U(S.me).role==="Admin"?'Add it in <a href="#profile" data-y="closego">Profile → Payment QR</a>.':"Ask the admin to add it in Profile → Payment QR."}</p>`:""}
+  ${due?`<p class="mute" style="margin:0">Next payment: <b>${due[0]} ${inr(due[1])}</b>${p.qr_sent_at?` · last QR sent ${fmtDT(p.qr_sent_at)}`:""}</p><div class="regbtns"><button class="wa" data-y="pqr" data-id="${esc(p.id)}">Send ${due[0].toLowerCase()} QR on WhatsApp</button><button class="ghost" data-y="pcopy" data-id="${esc(p.id)}">Copy payment link</button></div>`:`<p class="mute" style="margin:0">${p.bal_paid_at?"✅ Fully paid":"Enter the total and advance first."}</p>`}`)}
+ ${mgr?box("🔁 Stage",`${pSel(p)}<p class="mute" style="margin:6px 0 0;font-size:12.5px">“Advance paid” and “Full payment received” record the payment.</p>`):""}
+ ${mgr?box("🧾 Quotation",q?`<p class="mute" style="margin:0">${esc(q.num)} · ${inr(q.total)}</p><div class="regbtns"><button class="ghost" data-y="pqopen" data-id="${esc(p.id)}">Open quotation</button><button class="ghost" data-y="pqnew" data-id="${esc(p.id)}">New quotation</button></div>`:`<div class="regbtns"><button class="pri" data-y="pqnew" data-id="${esc(p.id)}">Make quotation</button></div>`):""}
+ <p id="perr" class="red" style="min-height:18px;margin:8px 0 0"></p>
+ <details style="margin-top:6px"><summary class="mute">History (${(p.log||[]).length})</summary><ul class="feed">${(p.log||[]).slice().reverse().map(x=>`<li><span class="mute">${fmtDT(x.t)} · ${esc(x.by||"")}</span><br>${esc(x.text)}</li>`).join("")}</ul></details>
+ <div class="row" style="margin-top:12px"><span class="sp"></span><button data-y="closego">Close</button></div></div>`)}
+const perr=m=>{const e=document.getElementById("perr");if(e)e.textContent=m;else toast(m)};
+async function pAct(type,data,id){const j=await api(type,data,{keepModal:true,err:perr});if(j)projModal(id);return j}
+function pQuote(p,open){const l=L(p.lead);close();if(open){QSEL=p.quote;QED=null}else{QSEL=null;const b=qBlank();QED={id:null,num:"",q:{...b,client:l.name||"",phone:l.phone||"",email:l.email||""},proj:p.id}}
+ if(view==="quotes")render();else location.hash="quotes"}
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="popen"],[data-y="pstart"],[data-y="psave"],[data-y="pqr"],[data-y="pcopy"],[data-y="pqnew"],[data-y="pqopen"]');if(!b)return;const d=b.dataset,y=d.y,p=d.id?projById(d.id):null;
+ if(y==="popen")return projModal(d.id);
+ if(y==="pstart"){const j=await api("projStart",{lead:d.lead});if(j&&j.projId)projModal(j.projId);return}
+ if(!p)return;
+ if(y==="psave")return pAct("projSave",{id:p.id,total:rv("ptot"),advance:rv("padv")},p.id);
+ if(y==="pqr"){if(!S.settings.upi)return perr(U(S.me).role==="Admin"?"Add the company UPI ID in Profile → Payment QR first":"Ask the admin to add the company UPI ID");if(!pDue(p))return perr("Nothing to pay");
+  const w=window.open("about:blank","_blank"),u=waLink(L(p.lead).phone,ppText(p));if(w){w.location.href=u;try{w.opener=null}catch(x){}}else location.href=u;return pAct("projQr",{id:p.id},p.id)}
+ if(y==="pcopy"){try{await navigator.clipboard.writeText(ppUrl(p));toast("Payment link copied")}catch(x){prompt("Copy this link",ppUrl(p))}return}
+ if(y==="pqnew")return pQuote(p,false);
+ if(y==="pqopen")return pQuote(p,true)});
+document.addEventListener("change",async e=>{const sel=e.target.closest("[data-pstage]");if(!sel)return;const p=projById(sel.dataset.pstage);if(!p)return;const inModal=!!sel.closest("#mbox");
+ const j=await api("projStage",{id:p.id,stage:sel.value},inModal?{keepModal:true,err:m=>{sel.value=p.stage;perr(m)}}:{err:m=>{sel.value=p.stage;toast(m)}});
+ if(j&&inModal)projModal(p.id)});
+// Converting a lead in the connected company opens its project
+{const _api2=api;api=async(type,data,o)=>{const j=await _api2(type,data,o);if(j&&j.projId&&(type==="leadUpdate"||type==="callSave")&&LIM())setTimeout(()=>projModal(j.projId),250);return j}}
+// Connected-company admin: UPI for the payment QR lives on the Profile page
+{const base=VIEWS.profile;VIEWS.profile=me=>{const x=base(me);if(!LIM()||guest||me.role!=="Admin"||(S&&S.private))return x;
+ return x+`<div class="card" style="max-width:560px;margin-top:18px"><h2>Payment QR (UPI)</h2><p class="mute" style="margin:2px 0 6px;font-size:13.5px">Used for the advance / balance payment QR sent to clients on WhatsApp.</p>
+ <label for="supi">Company UPI ID</label><input id="supi" value="${esc(S.settings.upi||"")}" placeholder="e.g. crescora@okhdfcbank" autocapitalize="off">
+ <label for="supn">Name shown to the payer</label><input id="supn" value="${esc(S.settings.upiName||"")}" placeholder="${esc(BR().name)}">
+ <p id="supe" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-y="saveupi">Save UPI</button></div>`}}
 }
 </script>
 </body>

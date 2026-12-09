@@ -127,6 +127,31 @@ app.get("/pay/:token", async (req, res) => {
 <a class="btn" href="${escH(upi)}">Pay with UPI app</a><p class="small">After paying, send the payment screenshot to the office on WhatsApp.<br>Reference: ${escH(r.id)}</p>`));
 });
 
+// Project payment page (connected companies): the advance first, then the balance
+app.get("/pp/:token", async (req, res) => {
+  const p = /^[a-f0-9]{24}$/.test(req.params.token) ? db.prepare("SELECT * FROM projects WHERE pay_token=?").get(req.params.token) : null;
+  const c = p && db.prepare("SELECT * FROM companies WHERE id=?").get(p.co);
+  const l = p && db.prepare("SELECT name FROM leads WHERE id=?").get(p.lead);
+  const st = c ? { ...DEFAULT_SETTINGS, ...J(c.settings, {}) } : {};
+  res.set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex");
+  const shell = (body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Payment${c ? " – " + escH(c.name) : ""}</title><style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f1e7;color:#2a2416;display:flex;justify-content:center;padding:24px 14px}
+.card{background:#fff;max-width:420px;width:100%;border-radius:22px;box-shadow:0 10px 30px #2a241622;padding:26px 22px;text-align:center}h1{font-size:20px;margin:6px 0 2px}.amt{font-size:38px;font-weight:800;margin:14px 0 4px;color:#8a6420}
+.mute{color:#6f6756;font-size:14px;margin:4px 0}.qr{width:250px;height:250px;margin:16px auto 8px}.qr svg{width:100%;height:100%}a.btn{display:block;margin:16px 0 6px;padding:14px;border-radius:14px;background:#8a6420;color:#fff;font-weight:700;text-decoration:none;font-size:16px}
+.ok{font-size:54px;margin:8px 0}.small{font-size:12.5px;color:#8a8270;margin-top:14px;line-height:1.5}img.logo{width:64px;height:64px;border-radius:16px}</style></head><body><div class="card">${body}</div></body></html>`;
+  if (!p || !c || !l) return res.status(404).send(shell(`<h1>Link not valid</h1><p class="mute">This payment link is not valid. Please contact us.</p>`));
+  const logo = c.logo && c.logo.startsWith("data:image") ? `<img class="logo" src="${escH(c.logo)}" alt="">` : "";
+  const head = `${logo}<h1>${escH(c.name)}</h1><p class="mute">Payment for <b>${escH(l.name)}</b></p>`;
+  const paidAdv = !!p.adv_paid_at, part = !paidAdv && p.advance > 0 ? "Advance" : "Balance", amt = part === "Advance" ? p.advance : p.total - (paidAdv ? p.advance : 0);
+  if (p.bal_paid_at || (p.total > 0 && amt <= 0)) return res.send(shell(`${head}<div class="ok">✅</div><h1>Fully paid</h1><p class="mute">${"₹" + Number(p.total).toLocaleString("en-IN")} received. Thank you!</p>`));
+  if (!st.upi || !(amt > 0)) return res.send(shell(`${head}<p class="mute" style="margin-top:16px">Payment details are not ready yet. Please contact us.</p>`));
+  const upi = `upi://pay?pa=${encodeURIComponent(st.upi)}&pn=${encodeURIComponent(st.upiName || c.name)}&am=${amt}.00&cu=INR&tn=${encodeURIComponent(part + " " + p.id)}`;
+  const svg = await QRCode.toString(upi, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+  res.send(shell(`${head}<p class="mute"><b>${part} payment</b>${p.total ? " · Total ₹" + Number(p.total).toLocaleString("en-IN") : ""}</p><div class="amt">₹${Number(amt).toLocaleString("en-IN")}</div><p class="mute">Pay to <b>${escH(st.upiName || c.name)}</b><br>UPI ID: ${escH(st.upi)}</p>
+<div class="qr">${svg}</div><p class="mute">Scan with any UPI app – GPay, PhonePe, Paytm, BHIM</p>
+<a class="btn" href="${escH(upi)}">Pay with UPI app</a><p class="small">After paying, please send the payment screenshot on WhatsApp.<br>Reference: ${escH(p.id)}</p>`));
+});
+
 // Quotation PDF (link shared with the client on WhatsApp; the random token is the key)
 const { quotePdf } = require("./quotepdf");
 app.get("/quote/:token", (req, res) => {

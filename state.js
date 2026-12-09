@@ -111,6 +111,7 @@ function dataFor(coId, ctx, opts = {}) {
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
     regs: c.is_main ? regsFor(coId, workerOnly) : [],
+    projects: !c.is_main ? db.prepare(`SELECT p.id,p.lead,p.stage,p.total,p.advance,p.adv_paid_at,p.bal_paid_at,p.qr_sent_at,p.quote,p.pay_token,p.log,p.updated FROM projects p JOIN leads l ON l.id=p.lead AND l.co=p.co WHERE p.co=? ${workerOnly ? "AND l.assigned=?" : ""} ORDER BY p.updated DESC`).all(...(workerOnly ? [coId, workerOnly] : [coId])).map(p => ({ ...p, log: JSON.parse(p.log || "[]") })) : [],
     quotes: !c.is_main && ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM quotes WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(q => ({ id: q.id, num: q.num, token: q.token || "", client: q.client, phone: q.phone || "", total: q.total, byName: q.by_name, t: q.t, updated: q.updated, q: J(q.data, {}) })) : [],
     finds: !c.is_main && ctx && (ctx.role === "Admin" || ctx.role === "Sales Manager") ? db.prepare("SELECT * FROM finds WHERE co=? ORDER BY t DESC LIMIT 30").all(coId).map(require("./finds").row) : [],
@@ -131,7 +132,7 @@ function buildState(sess) {
     const r = db.prepare("SELECT * FROM access WHERE id=?").get(ctx.guest);
     if (r && r.status === "Approved" && r.uid === user.id) {
       const S = dataFor(main.id, ctx);
-      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.punches = []; S.regs = []; S.finds = []; S.me = "guest";
+      S.access = []; S.pwreqs = []; S.trash = []; S.logouts = []; S.punches = []; S.regs = []; S.projects = []; S.finds = []; S.me = "guest";
       return {
         S, co: main.id, main: main.id, rootAdmin: false, brands: { [main.id]: brandOf(main) },
         guest: { name: user.name, coName: ctx.home.name, by: r.by_name || "", rid: r.id },
@@ -141,7 +142,7 @@ function buildState(sess) {
 
   const S = dataFor(co.id, ctx, { workerId: role === "Sales Worker" ? user.id : null });
   // Leads are private to each company: the main admin visiting a connected company sees its team, not its leads
-  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.quotes = []; S.finds = []; S.regs = []; S.trash = []; S.private = true; }
+  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.quotes = []; S.finds = []; S.regs = []; S.projects = []; S.trash = []; S.private = true; }
   if (role === "Sales Worker") {
     // workers see their team mates' names for history, but nothing else about them
     S.users = db.prepare("SELECT * FROM users WHERE co=? AND active=1").all(co.id).map(publicUser);
