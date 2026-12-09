@@ -1197,6 +1197,7 @@ const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${es
 
 /* nav */
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
+ add(NAV.Admin,"converted","Converted","leads");add(NAV["Sales Manager"],"converted","Converted","leads");add(NAV["Sales Worker"],"converted","Converted","my-leads");
  add(NAV.Admin,"regs","Registrations","leads");add(NAV["Sales Manager"],"regs","Registrations","leads");add(NAV["Sales Worker"],"regs","Registrations","my-leads");
  add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups")})();
 
@@ -1476,6 +1477,10 @@ function missRecCard(me){const mgr=["Admin","Sales Manager"].includes(me.role),m
  return (miss.length?`<div class="card" style="margin-top:16px"><h2>Calls without a recording (${miss.length})</h2><p class="mute" style="margin:2px 0 8px;font-size:13.5px">Upload the recording file from the phone or computer (mp3, m4a, amr, wav…).</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Worker</th><th>When</th><th>Duration</th><th></th></tr></thead><tbody>${miss.map(c=>`<tr><td><b>${esc(L(c.lead).name||"—")}</b></td><td>${esc(U(c.worker).name||"—")}</td><td>${fmtDT(c.t)}</td><td>${dur(c.dur)}</td><td><button class="pri" data-upload="${esc(c.id)}">⬆ Upload recording</button></td></tr>`).join("")}</tbody></table></div></div>`:"")}
 {const base=VIEWS.calls;if(base)VIEWS.calls=me=>base(me)+missRecCard(me)}
 {const base=VIEWS["my-day"];if(base)VIEWS["my-day"]=me=>base(me)+missRecCard(me)}
+
+/* ---------- Converted page (sidebar): every converted lead with its registration stage ---------- */
+VIEWS.converted=me=>{const mine=l=>me.role!=="Sales Worker"||l.assigned===me.id,ls=S.leads.filter(l=>l.status==="Converted"&&mine(l)).sort((a,b)=>(b.updated||b.t||0)-(a.updated||a.t||0));
+ return `<div class="card"><h2>Converted leads (${ls.length})</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">Change the stage from the dropdown. Leads with no registration yet have a “Start registration” button.</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Phone</th><th>Worker</th><th>Stage</th><th></th></tr></thead><tbody>${ls.map(l=>{const r=regOf(l.id);return `<tr><td><b>${esc(l.name||"—")}</b></td><td>${esc(l.phone||"")}</td><td>${esc((U(l.assigned)||{}).name||"—")}</td><td>${r?(isMgr()?stageSel(r):stageTag(r)):'<span class="mute">Not started</span>'}</td><td>${r?`<button data-y="regopen" data-id="${esc(r.id)}">Open</button>`:`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mute">No converted leads yet</td></tr>`}</tbody></table></div></div>`};
 }
 </script>
 </body>
