@@ -166,6 +166,7 @@ async function uploadRec(callId,file){if(!file)return false;toast("Uploading rec
 const U=id=>S.users.find(u=>u.id===id)||{name:"—"};
 const L=id=>S.leads.find(l=>l.id===id)||{name:"—"};
 const workers=()=>S.users.filter(u=>u.role==="Sales Worker");
+const attStaff=()=>S.me&&U(S.me).role==="Admin"?S.users.filter(u=>u.role==="Sales Manager"||u.role==="Sales Worker").sort((a,b)=>(a.role===b.role?0:a.role==="Sales Manager"?-1:1)):workers();
 const bset=k=>S.settings.breaks.find(b=>b.key===k);
 let view=location.hash.slice(1)||"";
 const root=document.getElementById("root");
@@ -333,12 +334,12 @@ function callsTable(list,showWorker=true){
  </tbody></table></div>`;
 }
 function attendance(){
- const rows=workers().map(w=>{const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t));const li=ev.find(e=>e.type==="login"),lo=ev.filter(e=>e.type==="logout").pop(),ci=ev.find(e=>e.type==="checkin"),co=checks(w.id).co;
+ const rows=attStaff().map(w=>{const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t));const li=ev.find(e=>e.type==="login"),lo=ev.filter(e=>e.type==="logout").pop(),ci=ev.find(e=>e.type==="checkin"),co=checks(w.id).co;
   const end=w.status==="off"&&lo?lo.t:Date.now();const work=li?end-li.t:0;
   const br=ev.filter(e=>e.type==="break").map(e=>{const b=bset(e.key),len=(e.end||Date.now())-e.t;return {b,len,over:len-b.min*60000}});
   const brT=br.reduce((a,x)=>a+x.len,0),overT=br.reduce((a,x)=>a+Math.max(0,x.over),0),idleT=ev.filter(e=>e.type==="idle").reduce((a,e)=>a+((e.end||Date.now())-e.t),0);
   const cs=S.calls.filter(c=>c.worker===w.id&&isToday(c.t));
-  return `<tr><td><b>${esc(w.name)}</b></td><td>${ci?(isLate(ci.t)?`<span class="red">${fmtT(ci.t)}</span><br><span class="pill s-idle">Late</span>`:fmtT(ci.t)):'<span class="red">Not checked in</span>'}</td><td>${co?fmtT(co.t):"—"}</td><td>${fmtT(li&&li.t)}</td><td>${w.status==="off"&&lo?fmtT(lo.t):pill(w.status)}</td><td>${li?dur((work-brT)/1000):"—"}</td><td>${dur(brT/1000)} <span class="mute">(${br.length}/${S.settings.breaks.length})</span></td><td class="${overT>0?"red":""}">${overT>0?mins(overT)+" min":"—"}</td><td>${idleT?mins(idleT)+" min":"—"}</td><td>${cs.length}</td><td>${dur(cs.reduce((a,c)=>a+c.dur,0))}</td></tr>`}).join("");
+  return `<tr><td><b>${esc(w.name)}</b>${w.role==="Sales Manager"?'<br><span class="pill s-call" style="font-size:11px">Manager</span>':""}</td><td>${ci?(isLate(ci.t)?`<span class="red">${fmtT(ci.t)}</span><br><span class="pill s-idle">Late</span>`:fmtT(ci.t)):'<span class="red">Not checked in</span>'}</td><td>${co?fmtT(co.t):"—"}</td><td>${fmtT(li&&li.t)}</td><td>${w.status==="off"&&lo?fmtT(lo.t):pill(w.status)}</td><td>${li?dur((work-brT)/1000):"—"}</td><td>${dur(brT/1000)} <span class="mute">(${br.length}/${S.settings.breaks.length})</span></td><td class="${overT>0?"red":""}">${overT>0?mins(overT)+" min":"—"}</td><td>${idleT?mins(idleT)+" min":"—"}</td><td>${cs.length}</td><td>${dur(cs.reduce((a,c)=>a+c.dur,0))}</td></tr>`}).join("");
  const lab={login:"Logged in",logout:"Logged out",break:"Break",idle:"Idle",checkin:"Checked in",checkout:"Checked out"};
  const log=[...S.log].filter(e=>isToday(e.t)).sort((a,b)=>b.t-a.t).slice(0,30).map(e=>`<li><span class="mute">${fmtT(e.t)}</span> · <b>${esc(U(e.u).name)}</b> · ${lab[e.type]}${e.type==="break"?" – "+esc(bset(e.key).name)+(e.end?` (${mins(e.end-e.t)} min${e.end-e.t>bset(e.key).min*60000?' <span class="red">over time</span>':""})`:" (on now)"):""}${e.type==="idle"&&e.end?` (${mins(e.end-e.t)} min)`:""}${e.reason?` – ${esc(e.reason)}`:""}</li>`).join("");
  return `<div class="card scroll"><h2 style="margin-bottom:8px">Today</h2><table class="stack"><thead><tr><th>Worker</th><th>Check-in</th><th>Check-out</th><th>First login</th><th>Logout</th><th>Work time</th><th>Break time</th><th>Break over time</th><th>Idle</th><th>Calls</th><th>Talk time</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -414,14 +415,14 @@ function monthCal(uid){const base=new Date();base.setDate(1);base.setMonth(base.
  let cells="";const first=(new Date(y,m,1).getDay()+6)%7;for(let i=0;i<first;i++)cells+='<div></div>';
  for(let d=1;d<=n;d++){const dt=new Date(y,m,d),st=dayStatus(uid,dt);if(st in cnt)cnt[st]++;{const hh=st==="hol"?isHol(ymd(dt)):null;cells+=`<div class="d ${st} ${dt.toDateString()===new Date().toDateString()?"today":""}" ${hh?`title="${esc(hh.n)}"`:""}><b>${d}</b>${hh?esc(hh.n):lab[st]}</div>`}}
  const canPick=U(S.me).role!=="Sales Worker";
- return `<div class="card"><div class="row"><h2>Monthly attendance</h2><span class="sp"></span>${canPick?`<select id="calu" style="width:auto">${workers().map(w=>`<option value="${w.id}" ${w.id===uid?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:""}
+ return `<div class="card"><div class="row"><h2>Monthly attendance</h2><span class="sp"></span>${canPick?`<select id="calu" style="width:auto">${attStaff().map(w=>`<option value="${w.id}" ${w.id===uid?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:""}
  <button class="ghost" data-cal="-1" aria-label="Previous month">‹</button><b>${base.toLocaleDateString([], {month:"long",year:"numeric"})}</b><button class="ghost" data-cal="1" aria-label="Next month" ${calMonth>=0?"disabled":""}>›</button></div>
  <div class="row" style="margin:12px 0;font-size:13.5px"><span class="pill s-online">${cnt.present} present</span><span class="pill s-idle">${cnt.late} late</span><span class="pill s-call">${cnt.leave} leave</span><span class="pill s-break">${cnt.half} half day</span><span class="pill s-off">${cnt.absent} absent</span></div>
  <div class="cal">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>`<div class="h">${x}</div>`).join("")}${cells}</div><p class="demo" style="margin-top:10px">Late = check-in after ${esc(S.settings.late)}. </p></div>`}
 /* reports + export */
 function reportData(kind){
  if(kind==="attendance"){const head=["Employee","Check-in","Late","Check-out","Work time","Break time","Calls","Month: present","Month: late","Month: leave","Month: absent"];
-  const rows=workers().map(w=>{const {ci,co}=checks(w.id);const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t)&&e.type==="break");const brT=ev.reduce((a,e)=>a+((e.end||Date.now())-e.t),0);
+  const rows=attStaff().map(w=>{const {ci,co}=checks(w.id);const ev=S.log.filter(e=>e.u===w.id&&isToday(e.t)&&e.type==="break");const brT=ev.reduce((a,e)=>a+((e.end||Date.now())-e.t),0);
    const c={present:0,late:0,leave:0,half:0,absent:0};const now=new Date();for(let d=1;d<=now.getDate();d++){const st=dayStatus(w.id,new Date(now.getFullYear(),now.getMonth(),d));if(st in c)c[st]++}
    return [w.name,ci?fmtT(ci.t):"Not checked in",ci&&isLate(ci.t)?fmtLate(ci.t):"",co?fmtT(co.t):"",ci?dur(((co?co.t:Date.now())-ci.t-brT)/1000):"",dur(brT/1000),callsToday(w.id),c.present,c.late,c.leave+c.half*0.5,c.absent]});
   return {title:"Attendance report – "+new Date().toLocaleDateString(),head,rows}}
@@ -570,7 +571,7 @@ const VIEWS={
  calls:me=>`<div class="row" style="margin-bottom:10px"><span class="mute">Rows in red: the call happened but the worker has not uploaded the recording yet.</span><span class="sp"></span><button class="pri" data-a="export" data-kind="calls">Export</button></div>${callsTable([...S.calls])}`,
  followups:me=>{const ls=scope(me).filter(l=>l.follow).sort((a,b)=>a.follow-b.follow);
   return `<div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Lead</th><th>Status</th><th>Worker</th><th>Last note</th><th></th></tr></thead><tbody>${ls.map(l=>`<tr><td class="${l.follow<Date.now()?"red":""}" style="white-space:nowrap">${fmtDT(l.follow)}${l.follow<Date.now()?" · overdue":""}</td><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.phone)}</span></td><td>${stPill(l.status)}</td><td>${esc(U(l.assigned).name)}</td><td class="mute">${esc((l.notes[l.notes.length-1]||{}).text||"—")}</td><td>${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> <a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>`:me.role==="Sales Worker"?`<button class="pri" data-call="${l.id}">Call</button>`:`<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>`}</td></tr>`).join("")||'<tr><td colspan="6" class="mute">No follow-ups</td></tr>'}</tbody></table></div>`},
- attendance:me=>`<div class="row" style="margin-bottom:14px"><span class="mute">Late after ${esc(S.settings.late)}</span><span class="sp"></span><button class="pri" data-a="export" data-kind="attendance">Export</button></div>${attendance()}${workers().length?`<div style="margin-top:18px">${monthCal(calUser&&U(calUser).role==="Sales Worker"?calUser:[...workers()].sort((x,y)=>String(x.joined).localeCompare(String(y.joined)))[0].id)}</div>`:'<div class="card" style="margin-top:18px"><p class="mute" style="margin:0">No sales workers yet. Add workers in <a href="#users">Users</a> – their check-in, check-out, breaks and calls will show here every day.</p></div>'}`,
+ attendance:me=>`<div class="row" style="margin-bottom:14px"><span class="mute">Late after ${esc(S.settings.late)}</span><span class="sp"></span><button class="pri" data-a="export" data-kind="attendance">Export</button></div>${attendance()}${attStaff().length?`<div style="margin-top:18px">${monthCal(calUser&&attStaff().some(x=>x.id===calUser)?calUser:[...attStaff()].sort((x,y)=>String(x.joined).localeCompare(String(y.joined)))[0].id)}</div>`:'<div class="card" style="margin-top:18px"><p class="mute" style="margin:0">No sales workers yet. Add workers in <a href="#users">Users</a> – their check-in, check-out, breaks and calls will show here every day.</p></div>'}`,
  reports:me=>reportsView(me),
  access:me=>accessView(me),
  "main-access":me=>mainAccessView(me),
