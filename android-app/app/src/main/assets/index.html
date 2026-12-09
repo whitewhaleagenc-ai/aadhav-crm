@@ -251,10 +251,11 @@ function todayView() {
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
   }
   const next = fu.slice(0, 4);
-  return topBar("Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
+  return topBar((ST && ST.brands && ST.brands[ST.co] && ST.brands[ST.co].name) || "Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
    <div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>
    <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
+   <button class="ghost wide" style="margin:6px 0 14px" data-a="recup">⬆ Upload a call recording</button>
    ${nw ? `<div class="card"><div class="between"><h2>New leads to call</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="newleads">All</button></div>${myLeads().filter(l => l.status === "New").slice(0, 4).map(l => leadRow(l)).join("")}</div>` : ""}</main>`;
 }
 function breakBox(br) {
@@ -333,7 +334,7 @@ function render() {
   const app = $("app");
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
-  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : resultSheet()) : "");
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : resultSheet()) : "");
   if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
   dutyFx();
@@ -434,6 +435,7 @@ document.addEventListener("click", async e => {
     case "update": sheet = { type: "update", lead: id }; return render();
     case "reqcall": { clearInterval(reqTimer); const q = sheet && sheet.req; sheet = null; if (q) callLead(q.lead); return; }
     case "reqcancel": clearInterval(reqTimer); sheet = null; return render();
+    case "recup": sheet = { type: "recup" }; return render();
     case "attachto": { const rec = sheet.rec; sheet = null; render(); return uploadRec(id, rec); }
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
     case "savecall": return saveCall();
@@ -453,6 +455,7 @@ document.addEventListener("click", async e => {
 function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const h = el.innerHTML; el.innerHTML = (el.querySelector(".knob") ? '<span class="knob"></span>' : "") + esc(msg); setTimeout(() => { if (el.isConnected) { el.innerHTML = h; delete el.dataset.sure; } }, 3000); return false; }
 document.addEventListener("change", e => {
   if (e.target.id === "rs") syncFollow();
+  if (e.target.dataset && e.target.dataset.upcall && e.target.files[0]) { const f = e.target.files[0], id = e.target.dataset.upcall; sheet = null; render(); uploadRec(id, { file: f, name: f.name, size: f.size }); return; }
   if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { q = e.target.value; const c = $("leadlist"), tmp = document.createElement("div"); tmp.innerHTML = leadsView(); c.innerHTML = tmp.querySelector("#leadlist").innerHTML; } });
@@ -502,6 +505,14 @@ async function pollCallReq() {
 setInterval(pollCallReq, 4000);
 // Website opened on this same phone: aadhavcrm://call?lead=L12 opens the app and starts the call
 window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log in first, then the call will start"); return; } openLead = null; sheet = null; callLead(id); };
+/* ---------- Upload a recording by hand: pick the call, then the audio file ---------- */
+function recupSheet() {
+  const since = Date.now() - 7 * 864e5;
+  const cs = (S.calls || []).filter(c => c.worker === S.me && !c.rec && c.t >= since).sort((a, b) => b.t - a.t).slice(0, 20);
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Upload a call recording</h2><p class="mute small" style="margin:2px 0 10px">Pick the call, then choose its recording file (mp3, m4a, amr, wav…).</p>
+   ${cs.length ? cs.map(c => `<div class="note between" data-a="noop"><span><b>${esc((L(c.lead) || { name: "—" }).name)}</b><br><small>${dmy(c.t)} ${hm(c.t)} · ${dur(c.dur)} · ${esc(c.status)}</small></span><label class="small gold" data-a="noop" style="margin:0;cursor:pointer;font-weight:700">Choose file ›<input type="file" data-a="noop" data-upcall="${esc(c.id)}" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label></div>`).join("") : '<p class="mute">All your calls from the last 7 days already have a recording.</p>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
+}
 /* ---------- A recording shared to the app (e.g. from Google Phone → Share → Aadhav CRM) ---------- */
 function attachSheet() {
   const cs = sheet.calls;

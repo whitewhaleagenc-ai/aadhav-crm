@@ -141,6 +141,15 @@ app.get("/quote/:token", (req, res) => {
   quotePdf(data, { name: c.name, color: c.color, logo: c.logo }, q.num).pipe(res);
 });
 
+// Each browser tab gets its own session, so two tabs can stay in two different companies
+app.post("/api/fork", (req, res) => {
+  const s = getSession(req);
+  if (!s) return res.json({ ok: false });
+  const token = crypto.randomBytes(24).toString("hex");
+  db.prepare("INSERT INTO sessions (token,uid,co,guest,created,last) VALUES (?,?,?,?,?,?)").run(token, s.uid, s.co, s.guest, Date.now(), Date.now());
+  res.json({ ok: true, token });
+});
+
 app.post("/api/logout", (req, res) => {
   const sess = getSession(req);
   if (sess) {
@@ -205,7 +214,8 @@ function callFor(req) {
 }
 app.post("/api/calls/:id/recording", auth, (req, res, next) => {
   const c = callFor(req);
-  if (!c || req.ctx.guest || c.worker !== req.ctx.user.id) return res.status(404).json({ error: "Call not found" });
+  // the worker who made the call, or the admin / a manager of the same company, can upload its recording
+  if (!c || req.ctx.guest || (c.worker !== req.ctx.user.id && !["Admin", "Sales Manager"].includes(req.ctx.role))) return res.status(404).json({ error: "Call not found" });
   upload.single("file")(req, res, err => {
     if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "File is larger than 60 MB" : "Upload failed" });
     if (!req.file) return res.status(400).json({ error: "Choose an audio file" });

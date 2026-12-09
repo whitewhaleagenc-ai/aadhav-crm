@@ -141,6 +141,9 @@ const fmtD=t=>{if(!t)return "—";const d=new Date(t);return `${pad(d.getDate())
 const fmtDT=t=>t?`${fmtD(t)}, ${fmtT(t)}`:"—";
 const dur=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}h ${pad(m)}m`:`${m}m ${pad(x)}s`};
 const mins=ms=>Math.round(ms/60000);
+/* each browser tab keeps its own login, so two tabs can be in two different companies */
+(()=>{const of=window.fetch.bind(window);window.fetch=(u,o={})=>{let t=null;try{t=sessionStorage.getItem("crmTok")}catch(e){}
+ if(t&&typeof u==="string"&&u.startsWith("/api/")&&!u.startsWith("/api/login")){o={...o,headers:{...(o.headers||{}),Authorization:"Bearer "+t}}}return of(u,o)}})();
 /* ---------- live data layer ---------- */
 const LOGO_WIDE="/img/aadhav-wide.jpg";
 let S={me:null,users:[],leads:[],calls:[],log:[],leaves:[],holidays:[],campaigns:[],meta:{},settings:{breaks:[],late:"09:45",target:60,idle:15,casual:12,sick:6},access:[]};
@@ -158,7 +161,7 @@ async function api(type,data={},o={}){
   if(!r.ok){if(o.err)o.err(j.error||"Something went wrong");else toast(j.error||"Something went wrong");return null}
   if(j.state)applyState(j.state);if(!o.keepModal)close();if(j.msg&&!o.silent)toast(j.msg);if(j.state&&!o.noRender)render();return j}
  catch(e){toast("No connection – check your internet");return null}}
-async function loadState(){try{const r=await fetch("/api/state");if(r.status===401){S.me=null;guest=null;applyTheme(null);booted=true;render();return}applyState(await r.json());booted=true;render()}
+async function loadState(){try{let has=null;try{has=sessionStorage.getItem("crmTok")}catch(x){}if(!has){try{const f=await (await fetch("/api/fork",{method:"POST"})).json();if(f.token)sessionStorage.setItem("crmTok",f.token)}catch(x){}}const r=await fetch("/api/state");if(r.status===401){S.me=null;guest=null;applyTheme(null);booted=true;render();return}applyState(await r.json());booted=true;render()}
  catch(e){root.innerHTML='<div class="login"><div class="loginbox"><h2>Can\'t reach the server</h2><p class="mute">Check your internet connection and refresh the page.</p></div></div>'}}
 async function uploadRec(callId,file){if(!file)return false;toast("Uploading recording…");
  try{const fd=new FormData();fd.append("file",file);const r=await fetch(`/api/calls/${encodeURIComponent(callId)}/recording`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
@@ -225,9 +228,10 @@ async function doLogin(){const lg=document.getElementById("lgin").value.trim(),p
  bt.disabled=true;bt.textContent="Logging in…";er.textContent="";
  try{const B=lbrand();const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:lg,password:pw,pin:(document.getElementById("lgpin")||{}).value||"",co:B.id||undefined})});const j=await r.json().catch(()=>({}));
   if(!r.ok){if(j.needPin){const w=document.getElementById("lgpinw");if(w){w.style.display="";const pi=document.getElementById("lgpin");if(pi){document.getElementById("lgpinl").textContent=(j.company||"Company")+" login PIN";if(!pi.value)pi.focus()}}}bad(j.error||"Login failed");bt.disabled=false;bt.textContent="Log in";return}
+  try{if(j.token)sessionStorage.setItem("crmTok",j.token)}catch(x){}
   applyState(j.state);view="dashboard";location.hash="dashboard";lastAct=Date.now();render();toast("Welcome, "+U(S.me).name)}
  catch(e){bad("Can't reach the server. Check your internet.");bt.disabled=false;bt.textContent="Log in"}}
-async function logout(reason){try{await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:reason||"Manual logout"})})}catch(e){}
+async function logout(reason){setTimeout(()=>{try{sessionStorage.removeItem("crmTok")}catch(x){}},0);try{await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reason:reason||"Manual logout"})})}catch(e){}
  S={...S,me:null};guest=null;close();applyTheme(null);location.hash="";render();
  if(reason)modal(`<h2>You were logged out</h2><p>${esc(reason)}. This is recorded in the login report.</p><button class="pri" data-a="close">OK</button>`)}
 function loginView(){loadBrands();const all=(LBR||[]).slice(0,2),B=lbrand(),right=all.length>1&&B.id===all[1].id;
@@ -257,12 +261,12 @@ function render(){
  if(!S.me){root.innerHTML=loginView();return}
  const me=U(S.me),nav=(LIM()?NAV_LIM:NAV)[me.role].filter(n=>n[0]!=="companies"||BR().main);const isHist=view.startsWith("history-")&&S.leads.some(l=>l.id===view.slice(8)&&(me.role!=="Sales Worker"||l.assigned===me.id));if(!isHist&&!nav.some(n=>n[0]===view))view=nav[0][0];
  const overdue=S.leads.filter(l=>l.follow&&l.follow<Date.now()&&(me.role!=="Sales Worker"||l.assigned===me.id)).length;
- root.innerHTML=`<div class="app"><nav><div class="brand"><img src="${BR().logo}" alt=""><div><b>${esc(BR().name)}</b><small>${esc(me.role)} panel</small></div></div>${me.role==="Admin"&&(BR().main||rootAdmin)?`<label for="cosw" style="margin:-8px 6px 4px">Switch company</label><select id="cosw" style="margin:0 0 10px;width:auto">${Object.entries(BRANDS).map(([k,B])=>`<option value="${k}" ${k===CO?"selected":""}>${esc(B.name)}</option>`).join("")}</select>`:""}
+ root.innerHTML=`<div class="app"><nav><div class="brand"><img src="${BR().logo}" alt=""><div><b>${esc(BR().name)}</b><small>${esc(me.role)} panel</small></div></div>${false?`<label for="cosw" style="margin:-8px 6px 4px">Switch company</label><select id="cosw" style="margin:0 0 10px;width:auto">${Object.entries(BRANDS).map(([k,B])=>`<option value="${k}" ${k===CO?"selected":""}>${esc(B.name)}</option>`).join("")}</select>`:""}
  ${nav.map(([k,t])=>`<a href="#${k}" class="${k===view||(isHist&&k===(me.role==="Sales Worker"?"my-leads":"leads"))?"on":""}">${t}${k==="new-leads"&&newCount(me)?`<span class="pill" style="background:var(--blue);color:#fff;box-shadow:none;padding:1px 8px">${newCount(me)}</span>`:""}${k==="leave"&&me.role!=="Sales Worker"&&S.leaves.some(x=>x.status==="Pending")?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${S.leaves.filter(x=>x.status==="Pending").length}</span>`:""}${k==="access"&&pendingAccess()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pendingAccess()}</span>`:""}${k==="punches"&&puUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${puUnseen()}</span>`:""}${k==="logouts"&&loUnseen()?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${loUnseen()}</span>`:""}${k==="pwreqs"&&pwPending(me).length?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${pwPending(me).length}</span>`:""}${k==="followups"&&overdue?`<span class="pill" style="background:var(--coral);color:#fff;box-shadow:none;padding:1px 8px">${overdue}</span>`:""}</a>`).join("")}
  <div class="who">${esc(me.name)}<br><span style="opacity:.7">${esc(me.role)}</span></div></nav>
  <main><div class="mbrand"><img src="${BR().logo}" alt=""><b>${esc(BR().name)}</b><span class="mute" style="font-size:12px">${esc(me.role)}</span></div>${me.role==="Sales Worker"&&!LIM()?breakBar(me):""}${LIM()?`<div class="lim">Leads workspace · ${esc(BR().name)}<span class="sp"></span>${rootAdmin?'<a href="#main-access" style="color:var(--blue);font-weight:600">Aadhav main panel →</a>':""}</div>`:""}<div class="top"><h1>${isHist?"Lead history":nav.find(n=>n[0]===view)[1]}</h1><div class="row">${isHist?`<a href="#${me.role==="Sales Worker"?"my-leads":"leads"}" class="mute" style="text-decoration:none">← Back to leads</a>`:""}${me.role==="Sales Worker"&&!LIM()?pill(me.status):""}<div class="pm"><button class="pmbtn" data-a="pmenu" aria-haspopup="true" aria-expanded="false"><span class="av" style="width:34px;height:34px;font-size:14px">${esc(me.name[0])}</span><span class="pmn">${esc(me.name.split(" ")[0])}</span><span aria-hidden="true">▾</span></button>
  <div class="pmenu" id="pmenu" hidden><div class="row" style="flex-wrap:nowrap;padding:4px 4px 12px"><span class="av">${esc(me.name[0])}</span><div><b>${esc(me.name)}</b><div class="mute" style="font-size:12.5px">${esc(me.desig||me.role)}</div><div class="mute" style="font-size:12px;overflow-wrap:anywhere">${esc(me.email||"")}</div></div></div>
- ${me.role==="Admin"&&(BR().main||rootAdmin)?`<div class="mute" style="font-size:12px;padding:6px 12px 2px">Switch company</div>${Object.entries(BRANDS).map(([k,B])=>`<button class="pmi" data-switch="${k}" style="display:flex;gap:10px;align-items:center"><img src="${B.logo}" alt="" style="width:22px;height:22px;border-radius:7px">${esc(B.name)}${k===CO?" ✓":""}</button>`).join("")}<div style="border-top:1px solid var(--line);margin:6px 0"></div>`:""}<a href="#profile" class="pmi">My profile</a>${LIM()?'<a href="#main-access" class="pmi">Aadhav main panel</a>':`${me.role!=="Admin"?'<a href="#leave" class="pmi">My leave</a>':""}<a href="#holidays" class="pmi">Holidays</a>`}<button class="pmi out" data-a="logout">Log out</button></div></div></div></div>
+ ${false?`<div class="mute" style="font-size:12px;padding:6px 12px 2px">Switch company</div>${Object.entries(BRANDS).map(([k,B])=>`<button class="pmi" data-switch="${k}" style="display:flex;gap:10px;align-items:center"><img src="${B.logo}" alt="" style="width:22px;height:22px;border-radius:7px">${esc(B.name)}${k===CO?" ✓":""}</button>`).join("")}<div style="border-top:1px solid var(--line);margin:6px 0"></div>`:""}<a href="#profile" class="pmi">My profile</a>${LIM()?'<a href="#main-access" class="pmi">Aadhav main panel</a>':`${me.role!=="Admin"?'<a href="#leave" class="pmi">My leave</a>':""}<a href="#holidays" class="pmi">Holidays</a>`}<button class="pmi out" data-a="logout">Log out</button></div></div></div></div>
  ${isHist?historyView(me,view.slice(8)):VIEWS[view](me)}<p class="demo" style="margin-top:28px">${esc(BR().name)} · Sales CRM</p></main></div>`;
 }
 /* ---------- break + idle ---------- */
@@ -468,7 +472,7 @@ function companiesView(){const cos=Object.entries(BRANDS);
  return `<p class="mute" style="margin:0 0 14px">Each company has its own private leads – leads are <b>not shared</b> between companies. Connected companies work in their own workspace (dashboard, leads, follow-ups, quotations, Find leads, users). From here you can add a company and manage its logins; its leads stay private to its own team.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><div class="card scroll"><h2 style="margin-bottom:8px">Companies</h2><table class="stack"><thead><tr><th>Company</th><th>Admin</th><th>Team</th><th>Leads</th><th></th></tr></thead><tbody>
  ${cos.map(([k,B])=>`<tr><td><div class="row" style="flex-wrap:nowrap">${B.logo?`<img src="${esc(B.logo)}" alt="" style="width:36px;height:36px;border-radius:11px;box-shadow:var(--sm)">`:`<span class="av" style="background:${esc(B.color)};color:#fff">${esc(B.name[0])}</span>`}<div><b>${esc(B.name)}</b>${B.main?'<br><span class="mute" style="font-size:12px">Main company</span>':""}</div></div></td>
-  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.main?(B.leads??"—"):'<span class="mute" style="font-size:12.5px">🔒 Private</span>'}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':`<button class="pri" data-switch="${esc(k)}">Open</button>`}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+  <td>${esc(B.admin||"—")}</td><td>${B.users??"—"}</td><td>${B.main?(B.leads??"—"):'<span class="mute" style="font-size:12.5px">🔒 Private</span>'}</td><td style="white-space:nowrap">${k===CO?'<span class="pill s-online">Current</span>':""}${!B.main?` <button class="ghost" data-delco="${esc(k)}">Remove</button>`:""}</td></tr>`).join("")}</tbody></table></div>
  <div class="card"><h2>Add company</h2>
  <label for="cn">Company name</label><input id="cn" placeholder="e.g. Brightpath Realty">
  <label for="clogo">Logo (optional)</label><div class="row" style="flex-wrap:nowrap"><img id="clprev" alt="" style="width:46px;height:46px;border-radius:14px;box-shadow:var(--sm);display:none"><input id="clogo" type="file" accept="image/*"></div>
@@ -1180,10 +1184,10 @@ const openWA=(phone,text)=>{const u=waLink(phone,text),w=window.open(u,"_blank")
 const regOf=lid=>(S.regs||[]).find(r=>r.lead===lid);
 const regById=id=>(S.regs||[]).find(r=>r.id===id);
 const payUrl=r=>`${location.origin}/pay/${r.token}`;
-const IVS=["Scheduled","Rescheduled","Attended","Selected","Rejected","No show","Cancelled"];
+const IVS=["Scheduled","Rescheduled","Interview finished","Selected","Rejected","No show","Cancelled"];
 const toLocalInput=t=>{if(!t)return "";const d=new Date(t);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 function regStage(r){
- if(r.iv&&["Selected","Rejected","No show","Cancelled","Attended"].includes(r.iv.status))return [r.iv.status==="Attended"?"Interview attended":r.iv.status,r.iv.status==="Selected"||r.iv.status==="Attended"?"ok":"bad"];
+ if(r.iv&&["Selected","Rejected","No show","Cancelled","Attended","Interview finished"].includes(r.iv.status))return [r.iv.status==="Attended"?"Interview finished":r.iv.status,["Selected","Attended","Interview finished"].includes(r.iv.status)?"ok":"bad"];
  if(r.iv)return ["Interview "+r.iv.status.toLowerCase()+" · "+fmtDT(r.iv.at),""];
  if(r.doneAt)return ["Schedule interview","wait"];
  if(r.pay==="Paid")return ["Finish registration","wait"];
@@ -1205,15 +1209,15 @@ function regBox(l){if(LIM()||guest)return "";const r=regOf(l.id);
 /* ---------- registrations page ---------- */
 let RT="all";
 VIEWS.regs=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id);
- const tabs=[["all","All"],["pay","Payment pending",r=>r.pay!=="Paid"],["paid","Paid – finish registration",r=>r.pay==="Paid"&&!r.doneAt],["iv","Interview to schedule",r=>r.doneAt&&!r.iv],["sch","Interview scheduled",r=>r.iv&&["Scheduled","Rescheduled"].includes(r.iv.status)],["sel","Selected",r=>r.iv&&r.iv.status==="Selected"]];
+ const tabs=[["all","All"],["pay","Payment pending",r=>r.pay!=="Paid"],["paid","Paid – finish registration",r=>r.pay==="Paid"&&!r.doneAt],["iv","Interview to schedule",r=>r.doneAt&&!r.iv],["sch","Interview scheduled",r=>r.iv&&["Scheduled","Rescheduled"].includes(r.iv.status)],["fin","Interview finished",r=>r.iv&&["Interview finished","Attended"].includes(r.iv.status)],["sel","Selected",r=>r.iv&&r.iv.status==="Selected"]];
  const f=(tabs.find(t=>t[0]===RT)||tabs[0])[2],rows=f?all.filter(f):all;
  const conv=S.leads.filter(l=>l.status==="Converted"&&!regOf(l.id));
  return `<p class="mute" style="margin:0 0 14px">When a lead is marked <b>Converted</b>, its registration starts here: enter the amount → send the payment QR on WhatsApp → mark paid → finish registration → schedule the interview → send the meeting link to the client.${me.role==="Admin"&&!S.settings.upi?` <b class="red">Add the company UPI ID in Settings first.</b>`:""}</p>
  <div class="regtabs">${tabs.map(([k,t,fn])=>`<button class="ghost ${k===RT?"on":""}" data-y="regtab" data-k="${k}">${t} (${fn?all.filter(fn).length:all.length})</button>`).join("")}</div>
- <div class="card scroll"><table class="stack"><thead><tr><th>Candidate</th><th>Job / country</th><th>Amount</th><th>Payment</th><th>Interview</th><th>Next step</th><th></th></tr></thead><tbody>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Candidate</th><th>Job / country</th><th>Amount</th><th>Payment</th><th>Interview</th><th>Stage</th><th></th></tr></thead><tbody>
  ${rows.map(r=>{const l=L(r.lead);return `<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.phone)} · ${esc(l.id)}</span></td><td>${esc(r.job||"—")}<br><span class="mute">${esc(r.country||"")}</span></td><td>${r.amount?inr(r.amount):"—"}</td>
  <td>${r.pay==="Paid"?`<span class="stage ok">Paid</span><br><span class="mute" style="font-size:12px">${fmtDT(r.paidAt)}</span>`:r.pay==="QR sent"?`<span class="stage wait">QR sent</span><br><span class="mute" style="font-size:12px">${fmtDT(r.qrAt)}</span>`:'<span class="mute">Not sent</span>'}</td>
- <td>${r.iv?`${esc(r.iv.client)}<br><span class="mute" style="font-size:12px">${fmtDT(r.iv.at)} · ${esc(r.iv.status)}</span>`:"—"}</td><td>${stageTag(r)}</td><td><button class="pri" data-y="regopen" data-id="${esc(r.id)}">Open</button></td></tr>`}).join("")||`<tr><td colspan="7" class="mute">Nothing here yet</td></tr>`}</tbody></table></div>
+ <td>${r.iv?`${esc(r.iv.client)}<br><span class="mute" style="font-size:12px">${fmtDT(r.iv.at)} · ${esc(r.iv.status)}</span>`:"—"}</td><td>${isMgr()?stageSel(r):stageTag(r)}</td><td><button class="pri" data-y="regopen" data-id="${esc(r.id)}">Open</button></td></tr>`}).join("")||`<tr><td colspan="7" class="mute">Nothing here yet</td></tr>`}</tbody></table></div>
  ${conv.length?`<div class="card" style="margin-top:16px"><h2>Converted leads without a registration</h2><ul class="feed">${conv.map(l=>`<li><div class="row"><b>${esc(l.name)}</b><span class="mute">${esc(l.phone)}</span><span class="sp"></span><button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button></div></li>`).join("")}</ul></div>`:""}`};
 
 function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead),mgr=isMgr(),paid=r.pay==="Paid",iv=r.iv||{},upi=S.settings.upi;
@@ -1454,6 +1458,24 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
  for(const k of LEADPAGES){const base=VIEWS[k];if(base)VIEWS[k]=me=>priv()?note():base(me)}
  const bd=VIEWS.dashboard;VIEWS.dashboard=me=>priv()?note():bd(me);
  const _r=render;render=(...a)=>{const x=_r(...a);if(priv())document.querySelectorAll('nav a').forEach(el=>{const h=(el.getAttribute("href")||"").slice(1);if(LEADPAGES.includes(h)||h==="find"||h==="quotes")el.remove()});return x}}
+
+/* ---------- registration stage dropdown (admin / manager) ---------- */
+const STAGES=[["pay","Payment pending"],["paid","Paid"],["done","Registration finished"],["sch","Interview scheduled"],["Interview finished","Interview finished"],["Selected","Selected"],["Rejected","Rejected"],["No show","No show"],["Cancelled","Cancelled"]];
+function curStage(r){if(r.iv){const s=r.iv.status==="Attended"?"Interview finished":r.iv.status;return ["Scheduled","Rescheduled"].includes(s)?"sch":s}if(r.doneAt)return "done";if(r.pay==="Paid")return "paid";return "pay"}
+function stageSel(r){const c=curStage(r);return `<select data-stage="${esc(r.id)}" aria-label="Stage" style="min-width:170px;min-height:38px;padding:4px 8px">${STAGES.map(([k,t])=>`<option value="${esc(k)}" ${k===c?"selected":""}>${t}</option>`).join("")}</select>`}
+document.addEventListener("change",async e=>{const sel=e.target.closest("[data-stage]");if(!sel)return;const id=sel.dataset.stage,r=regById(id),v=sel.value,back=()=>{sel.value=curStage(r)};if(!r)return;
+ const ivStatus=async st=>{if(!r.iv){back();toast("Schedule the interview first (date, client, link)");return regModal(id)}
+  const iv=r.iv;const j=await api("ivSave",{id,at:iv.at,status:st,client:iv.client,phone:iv.phone,email:iv.email,link:iv.link,note:iv.note},{err:m=>{back();toast(m)}});if(j)toast("Stage: "+st)};
+ if(v==="pay"){if(r.pay!=="Paid")return;if(r.doneAt){back();return toast("Registration is finished – open it to change")}return api("payMark",{id,undo:true},{err:m=>{back();toast(m)}})}
+ if(v==="paid"){if(r.pay==="Paid")return;if(!r.amount){back();toast("Enter the amount first");return regModal(id)}return api("payMark",{id},{err:m=>{back();toast(m)}})}
+ if(v==="done"){if(r.doneAt)return;if(r.pay!=="Paid"){const j=await api("payMark",{id},{err:m=>{back();toast(m)}});if(!j)return}return api("regDone",{id},{err:m=>{back();toast(m)}})}
+ if(v==="sch"){if(r.iv)return ivStatus("Scheduled");back();if(!r.doneAt){toast("Finish the registration first");return}return regModal(id)}
+ return ivStatus(v)});
+/* ---------- Calls page: upload a missing recording (worker for own calls, admin / manager for all) ---------- */
+function missRecCard(me){const mgr=["Admin","Sales Manager"].includes(me.role),miss=S.calls.filter(c=>!c.rec&&c.dur>0&&(mgr||c.worker===me.id)).sort((a,b)=>b.t-a.t).slice(0,30);
+ return (miss.length?`<div class="card" style="margin-top:16px"><h2>Calls without a recording (${miss.length})</h2><p class="mute" style="margin:2px 0 8px;font-size:13.5px">Upload the recording file from the phone or computer (mp3, m4a, amr, wav…).</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Worker</th><th>When</th><th>Duration</th><th></th></tr></thead><tbody>${miss.map(c=>`<tr><td><b>${esc(L(c.lead).name||"—")}</b></td><td>${esc(U(c.worker).name||"—")}</td><td>${fmtDT(c.t)}</td><td>${dur(c.dur)}</td><td><button class="pri" data-upload="${esc(c.id)}">⬆ Upload recording</button></td></tr>`).join("")}</tbody></table></div></div>`:"")}
+{const base=VIEWS.calls;if(base)VIEWS.calls=me=>base(me)+missRecCard(me)}
+{const base=VIEWS["my-day"];if(base)VIEWS["my-day"]=me=>base(me)+missRecCard(me)}
 }
 </script>
 </body>

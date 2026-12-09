@@ -159,7 +159,7 @@ function isOn(uid) {
 function punch(ctx, type) { insert("punches", "P", { co: ctx.co.id, u: ctx.user.id, type, t: now() }); }
 
 // ---------- registrations ----------
-const IV_STATUS = ["Scheduled", "Rescheduled", "Attended", "Selected", "Rejected", "No show", "Cancelled"];
+const IV_STATUS = ["Scheduled", "Rescheduled", "Interview finished", "Attended", "Selected", "Rejected", "No show", "Cancelled"];
 // Any phone with country code (for overseas clients) or an Indian 10-digit mobile → "+<digits>"
 function mobileAny(p) {
   const raw = String(p ?? "").trim(); const m = mobile(raw); if (m) return m;
