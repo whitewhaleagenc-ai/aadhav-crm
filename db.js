@@ -85,6 +85,11 @@ CREATE TABLE IF NOT EXISTS projects (
   lead TEXT NOT NULL, stage TEXT DEFAULT 'New', total INTEGER DEFAULT 0, advance INTEGER DEFAULT 0, adv_paid_at INTEGER, bal_paid_at INTEGER,
   qr_sent_at INTEGER, quote TEXT, pay_token TEXT UNIQUE, log TEXT, by_u TEXT, created INTEGER, updated INTEGER
 );
+CREATE TABLE IF NOT EXISTS meetings (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  reg TEXT NOT NULL, lead TEXT NOT NULL, at INTEGER, mode TEXT, link TEXT, place TEXT, note TEXT, status TEXT DEFAULT 'Scheduled',
+  sent_at INTEGER, by_u TEXT, by_name TEXT, created INTEGER, updated INTEGER
+);
 CREATE TABLE IF NOT EXISTS quotes (
   n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   num TEXT, client TEXT, phone TEXT, data TEXT, total REAL DEFAULT 0, by_u TEXT, by_name TEXT, t INTEGER, updated INTEGER
@@ -112,7 +117,7 @@ const DEFAULT_SETTINGS = {
 };
 
 // Small column additions for older databases
-for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
+for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
 
 const ph10 = p => String(p || "").replace(/\D/g, "").slice(-10);
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };

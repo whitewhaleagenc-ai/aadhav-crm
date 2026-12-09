@@ -1187,6 +1187,7 @@ const payUrl=r=>`${location.origin}/pay/${r.token}`;
 const IVS=["Scheduled","Rescheduled","Interview finished","Selected","Rejected","No show","Cancelled"];
 const toLocalInput=t=>{if(!t)return "";const d=new Date(t);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 function regStage(r){
+ if(!r.iv&&!r.doneAt&&r.pay!=="Paid"&&!(r.onb&&r.onb.doneAt))return ["Onboarding · "+((r.onb&&r.onb.items||[]).length)+"/"+ONB.length+" docs","wait"];
  if(r.iv&&["Selected","Rejected","No show","Cancelled","Attended","Interview finished"].includes(r.iv.status))return [r.iv.status==="Attended"?"Interview finished":r.iv.status,["Selected","Attended","Interview finished"].includes(r.iv.status)?"ok":"bad"];
  if(r.iv)return ["Interview "+r.iv.status.toLowerCase()+" · "+fmtDT(r.iv.at),""];
  if(r.doneAt)return ["Schedule interview","wait"];
@@ -1197,13 +1198,12 @@ const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${es
 
 /* nav */
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
- add(NAV.Admin,"converted","Converted","leads");add(NAV["Sales Manager"],"converted","Converted","leads");add(NAV["Sales Worker"],"converted","Converted","my-leads");
- add(NAV.Admin,"regs","Registrations","leads");add(NAV["Sales Manager"],"regs","Registrations","leads");add(NAV["Sales Worker"],"regs","Registrations","my-leads");
- add(NAV_LIM.Admin,"converted","Converted","leads");add(NAV_LIM["Sales Manager"],"converted","Converted","leads");add(NAV_LIM["Sales Worker"],"converted","Converted","my-leads");
+ for(const N of [NAV,NAV_LIM]){add(N.Admin,"converted","Converted","leads");add(N["Sales Manager"],"converted","Converted","leads");add(N["Sales Worker"],"converted","Converted","my-leads")}
+ for(const N of [NAV,NAV_LIM]){for(const [ro,af] of [["Admin","converted"],["Sales Manager","converted"],["Sales Worker","converted"]]){add(N[ro],"onboarding","Onboarding",af);add(N[ro],"regs","Registrations","onboarding");add(N[ro],"meetings","Meetings","regs")}}
  add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups")})();
 
 /* ---------- lead page: registration box ---------- */
-function regBox(l){if(LIM()||guest)return "";const r=regOf(l.id);
+function regBox(l){if(guest)return "";const r=regOf(l.id);
  if(r)return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration ${stageTag(r)}</h3><div class="mute" style="font-size:13px">${[r.job,r.country,r.amount?inr(r.amount):""].filter(Boolean).map(esc).join(" · ")||"Details not added yet"}</div><button class="pri" style="margin-top:10px" data-y="regopen" data-id="${esc(r.id)}">Open registration</button></div>`;
  if(l.status==="Converted")return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration</h3><p class="mute" style="margin:0;font-size:13px">This lead is converted. Start the registration to send the payment QR and schedule the interview.</p><button class="pri" style="margin-top:10px" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button></div>`;
  return ""}
@@ -1211,7 +1211,7 @@ function regBox(l){if(LIM()||guest)return "";const r=regOf(l.id);
 /* ---------- registrations page ---------- */
 let RT="all";
 VIEWS.regs=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id);
- const tabs=[["all","All"],["pay","Payment pending",r=>r.pay!=="Paid"],["paid","Paid – finish registration",r=>r.pay==="Paid"&&!r.doneAt],["iv","Interview to schedule",r=>r.doneAt&&!r.iv],["sch","Interview scheduled",r=>r.iv&&["Scheduled","Rescheduled"].includes(r.iv.status)],["fin","Interview finished",r=>r.iv&&["Interview finished","Attended"].includes(r.iv.status)],["sel","Selected",r=>r.iv&&r.iv.status==="Selected"]];
+ const tabs=[["all","All"],["onb","Onboarding",r=>curStage(r)==="onb"],["pay","Payment pending",r=>r.pay!=="Paid"&&curStage(r)!=="onb"],["paid","Paid – finish registration",r=>r.pay==="Paid"&&!r.doneAt],["iv","Interview to schedule",r=>r.doneAt&&!r.iv],["sch","Interview scheduled",r=>r.iv&&["Scheduled","Rescheduled"].includes(r.iv.status)],["fin","Interview finished",r=>r.iv&&["Interview finished","Attended"].includes(r.iv.status)],["sel","Selected",r=>r.iv&&r.iv.status==="Selected"]];
  const f=(tabs.find(t=>t[0]===RT)||tabs[0])[2],rows=f?all.filter(f):all;
  const conv=S.leads.filter(l=>l.status==="Converted"&&!regOf(l.id));
  return `<p class="mute" style="margin:0 0 14px">When a lead is marked <b>Converted</b>, its registration starts here: enter the amount → send the payment QR on WhatsApp → mark paid → finish registration → schedule the interview → send the meeting link to the client.${me.role==="Admin"&&!S.settings.upi?` <b class="red">Add the company UPI ID in Settings first.</b>`:""}</p>
@@ -1226,9 +1226,10 @@ function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead)
  const sec=(n,title,done,lock,body)=>`<div class="regsec ${done?"done":""} ${lock?"lock":""}"><h3><span class="num">${done?"✓":n}</span>${title}</h3>${body}</div>`;
  modal(`<div class="wide"><div class="row"><h2 style="margin:0">Registration · ${esc(l.name)}</h2><span class="sp"></span>${stageTag(r)}</div>
  <p class="mute" style="margin:4px 0 0;font-size:13px">${esc(r.id)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""} · started ${fmtDT(r.created)}</p>
+ ${onbSec(r)}
  ${sec(1,"Registration details",!!r.amount,false,`<div class="row"><div style="flex:2;min-width:180px"><label for="rjob">Job / position</label><input id="rjob" value="${esc(r.job)}" placeholder="e.g. Electrician"></div><div style="flex:1;min-width:140px"><label for="rcty">Country / city</label><input id="rcty" value="${esc(r.country)}" placeholder="e.g. Dubai"></div><div style="flex:1;min-width:130px"><label for="ramt">Amount (₹)</label><input id="ramt" inputmode="numeric" value="${r.amount||""}" ${paid?"disabled":""} oninput="this.value=this.value.replace(/\\D/g,'')"></div></div>
   <div class="regbtns"><button class="ghost" data-y="regsave" data-id="${r.id}">Save details</button></div>`)}
- ${sec(2,"Payment QR on WhatsApp",paid,false,`${!upi?`<p class="red" style="margin:0 0 6px">The company UPI ID is not set. ${U(S.me).role==="Admin"?'Add it in <a href="#settings" data-y="closego">Settings</a>.':"Ask the admin to add it in Settings."}</p>`:""}
+ ${sec(2,"Payment QR on WhatsApp",paid,false,`${!upi?`<p class="red" style="margin:0 0 6px">The company UPI ID is not set. ${U(S.me).role==="Admin"?'Add it in <a href="#${LIM()?"profile":"settings"}" data-y="closego">${LIM()?"Profile → Payment QR":"Settings"}</a>.':"Ask the admin to add the company UPI ID."}</p>`:""}
   <p class="mute" style="margin:0;font-size:13.5px">${paid?`Paid ${inr(r.amount)} · ${fmtDT(r.paidAt)}${r.paidRef?" · Ref "+esc(r.paidRef):""} · marked by ${esc(r.paidBy)}`:r.pay==="QR sent"?`QR sent ${fmtDT(r.qrAt)} – waiting for payment.`:`The candidate gets a link with the UPI QR for ${r.amount?inr(r.amount):"the amount"}, payable to ${esc(S.settings.upiName||BR().name)}.`}</p>
   <div class="regbtns">${!paid?`<button class="wa" data-y="paywa" data-id="${r.id}" style="font-size:16px;padding:0 18px">📲 Send payment QR on WhatsApp</button><button class="ghost" data-y="paycopy" data-id="${r.id}">Copy payment link</button>`:""}<a class="ghost" href="${esc(payUrl(r))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--ink)">View QR page</a></div>
   ${mgr&&!paid?`<div class="row" style="margin-top:10px"><div style="flex:1;min-width:200px"><label for="pref">Payment reference / UTR (optional)</label><input id="pref" placeholder="12-digit UPI reference"></div><button class="pri" style="align-self:flex-end" data-y="paymark" data-id="${r.id}">✓ Mark as paid</button></div>`:""}
@@ -1242,6 +1243,7 @@ function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead)
   ${r.iv&&iv.link?`${iv.phone?`<button class="wa" data-y="ivwa" data-to="client" data-id="${r.id}">📲 Send link to client</button>`:""}<button class="wa" data-y="ivwa" data-to="cand" data-id="${r.id}">📲 Send to candidate</button>${iv.email?`<a class="ghost" href="mailto:${esc(iv.email)}?subject=${encodeURIComponent("Interview – "+l.name)}&body=${encodeURIComponent(ivText(r,"client"))}" data-y="ivmail" data-id="${r.id}" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--ink)">✉ Email client</a>`:""}`:""}</div>
   ${iv.sentAt?`<p class="mute" style="font-size:12.5px;margin:6px 0 0">Link sent to the client ${fmtDT(iv.sentAt)}</p>`:""}`
   :r.iv?`<p style="margin:0">${esc(iv.client)} · ${fmtDT(iv.at)} · <b>${esc(iv.status)}</b></p>${iv.link?`<p class="mute" style="margin:4px 0 0;font-size:13px;overflow-wrap:anywhere">${esc(iv.link)}</p>`:""}`:`<p class="mute" style="margin:0;font-size:13.5px">${r.doneAt?"The admin or manager schedules the interview.":"Available after the registration is finished."}</p>`)}
+ ${mtgSec(r)}
  <div class="regsec"><h3>Tracking</h3><ul class="tl">${[...r.log].reverse().map(x=>`<li><span class="mute">${fmtDT(x.t)} · ${esc(x.by)}</span> – ${esc(x.text)}</li>`).join("")||'<li class="mute">Nothing yet</li>'}</ul></div>
  <p id="rerr" class="red" style="min-height:18px;margin:8px 0 0"></p><div class="row"><a class="ghost" href="#history-${esc(l.id)}" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--blue);font-weight:600">Open lead</a><span class="sp"></span><button class="ghost" data-a="close">Close</button></div></div>`)}
 function ivText(r,to){const l=L(r.lead),iv=r.iv||{},when=fmtDT(iv.at);
@@ -1345,7 +1347,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
  }});
 
 /* ---------- v5.1: open the registration right after converting; source tabs on the leads page ---------- */
-{const _api=api;api=async(type,data,o)=>{const j=await _api(type,data,o);if(j&&j.regId&&(type==="leadUpdate"||type==="callSave")&&!LIM())setTimeout(()=>regModal(j.regId),250);return j}}
+{const _api=api;api=async(type,data,o)=>{const j=await _api(type,data,o);if(j&&j.regId&&(type==="leadUpdate"||type==="callSave"))setTimeout(()=>regModal(j.regId),250);return j}}
 const SRC_TABS=["Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","Open source","Manual"];
 function srcTabs(me){const all=(me.role==="Sales Worker"?S.leads.filter(l=>l.assigned===me.id):S.leads),cnt=s=>all.filter(l=>l.source===s).length;
  const extra=[...new Set(all.map(l=>l.source))].filter(s=>s&&!SRC_TABS.includes(s));
@@ -1354,7 +1356,7 @@ for(const k of ["leads","my-leads"]){const base=VIEWS[k];VIEWS[k]=me=>srcTabs(me
 document.addEventListener("click",e=>{const b=e.target.closest('[data-y="srctab"]');if(!b)return;F.source=b.dataset.k;render()});
 
 /* ---------- v5.2: make the next step visible everywhere ---------- */
-function regBtn(l){if(LIM()||guest||l.status!=="Converted")return "";const r=regOf(l.id);
+function regBtn(l){if(guest||l.status!=="Converted")return "";const r=regOf(l.id);
  return r?`<button class="wa" style="min-height:42px" data-y="regopen" data-id="${esc(r.id)}">📲 ${r.pay==="Paid"?"Registration":"Send payment QR"}</button> `:`<button class="wa" style="min-height:42px" data-y="regstart" data-lead="${esc(l.id)}">📲 Start registration</button> `}
 {const base=VIEWS.dashboard;VIEWS.dashboard=me=>{if(LIM()||guest)return base(me);
  const mine=l=>me.role!=="Sales Worker"||l.assigned===me.id,conv=S.leads.filter(l=>l.status==="Converted"&&mine(l)),todo=conv.filter(l=>{const r=regOf(l.id);return !r||r.pay!=="Paid"});
@@ -1454,21 +1456,22 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
 
 /* ---------- v7: leads are private to each company ---------- */
 // The main admin visiting a connected company only manages its team; leads pages show a private notice
-{const LEADPAGES=["converted","leads","new-leads","followups","quotations","quotes","find","calls","history"];
+{const LEADPAGES=["converted","onboarding","regs","meetings","leads","new-leads","followups","quotations","quotes","find","calls","history"];
  const priv=()=>S&&S.private&&LIM();
  const note=()=>`<div class="card" style="max-width:640px"><h2>🔒 ${esc(BR().name)}'s leads are private</h2><p class="mute" style="margin:6px 0 0">Leads are not shared between companies. Only ${esc(BR().name)}'s own team can see and work on its leads, follow-ups, calls and quotations. From here you can only manage its <a href="#users">Users</a>.</p></div>`;
  for(const k of LEADPAGES){const base=VIEWS[k];if(base)VIEWS[k]=me=>priv()?note():base(me)}
  const bd=VIEWS.dashboard;VIEWS.dashboard=me=>priv()?note():bd(me);
- const _r=render;render=(...a)=>{const x=_r(...a);if(priv())document.querySelectorAll('nav a').forEach(el=>{const h=(el.getAttribute("href")||"").slice(1);if(LEADPAGES.includes(h)||h==="find"||h==="quotes")el.remove()});return x}}
+ const _r=render;render=(...a)=>{const x=_r(...a);if(priv())document.querySelectorAll('nav a').forEach(el=>{const h=(el.getAttribute("href")||"").slice(1);if(LEADPAGES.includes(h))el.remove()});return x}}
 
 /* ---------- registration stage dropdown (admin / manager) ---------- */
-const STAGES=[["pay","Payment pending"],["paid","Paid"],["done","Registration finished"],["sch","Interview scheduled"],["Interview finished","Interview finished"],["Selected","Selected"],["Rejected","Rejected"],["No show","No show"],["Cancelled","Cancelled"]];
-function curStage(r){if(r.iv){const s=r.iv.status==="Attended"?"Interview finished":r.iv.status;return ["Scheduled","Rescheduled"].includes(s)?"sch":s}if(r.doneAt)return "done";if(r.pay==="Paid")return "paid";return "pay"}
+const STAGES=[["onb","Onboarding"],["pay","Payment pending"],["paid","Paid"],["done","Registration finished"],["sch","Interview scheduled"],["Interview finished","Interview finished"],["Selected","Selected"],["Rejected","Rejected"],["No show","No show"],["Cancelled","Cancelled"]];
+function curStage(r){if(!r.iv&&!r.doneAt&&r.pay!=="Paid"&&!(r.onb&&r.onb.doneAt))return "onb";if(r.iv){const s=r.iv.status==="Attended"?"Interview finished":r.iv.status;return ["Scheduled","Rescheduled"].includes(s)?"sch":s}if(r.doneAt)return "done";if(r.pay==="Paid")return "paid";return "pay"}
 function stageSel(r){const c=curStage(r);return `<select data-stage="${esc(r.id)}" aria-label="Stage" style="min-width:170px;min-height:38px;padding:4px 8px">${STAGES.map(([k,t])=>`<option value="${esc(k)}" ${k===c?"selected":""}>${t}</option>`).join("")}</select>`}
 document.addEventListener("change",async e=>{const sel=e.target.closest("[data-stage]");if(!sel)return;const id=sel.dataset.stage,r=regById(id),v=sel.value,back=()=>{sel.value=curStage(r)};if(!r)return;
  const ivStatus=async st=>{if(!r.iv){back();toast("Schedule the interview first (date, client, link)");return regModal(id)}
   const iv=r.iv;const j=await api("ivSave",{id,at:iv.at,status:st,client:iv.client,phone:iv.phone,email:iv.email,link:iv.link,note:iv.note},{err:m=>{back();toast(m)}});if(j)toast("Stage: "+st)};
- if(v==="pay"){if(r.pay!=="Paid")return;if(r.doneAt){back();return toast("Registration is finished – open it to change")}return api("payMark",{id,undo:true},{err:m=>{back();toast(m)}})}
+ if(v==="onb"){if(r.pay==="Paid"){back();return toast("Payment is received – onboarding can't be reopened")}return api("onbSave",{id,items:(r.onb||{}).items||[],done:false},{err:m=>{back();toast(m)}})}
+ if(v==="pay"){if(r.pay!=="Paid"){if(!(r.onb&&r.onb.doneAt))return api("onbSave",{id,items:(r.onb||{}).items||[],done:true},{err:m=>{back();toast(m)}});return}if(r.doneAt){back();return toast("Registration is finished – open it to change")}return api("payMark",{id,undo:true},{err:m=>{back();toast(m)}})}
  if(v==="paid"){if(r.pay==="Paid")return;if(!r.amount){back();toast("Enter the amount first");return regModal(id)}return api("payMark",{id},{err:m=>{back();toast(m)}})}
  if(v==="done"){if(r.doneAt)return;if(r.pay!=="Paid"){const j=await api("payMark",{id},{err:m=>{back();toast(m)}});if(!j)return}return api("regDone",{id},{err:m=>{back();toast(m)}})}
  if(v==="sch"){if(r.iv)return ivStatus("Scheduled");back();if(!r.doneAt){toast("Finish the registration first");return}return regModal(id)}
@@ -1481,7 +1484,6 @@ function missRecCard(me){const mgr=["Admin","Sales Manager"].includes(me.role),m
 
 /* ---------- Converted page (sidebar): every converted lead with its registration stage ---------- */
 VIEWS.converted=me=>{const mine=l=>me.role!=="Sales Worker"||l.assigned===me.id,ls=S.leads.filter(l=>l.status==="Converted"&&mine(l)).sort((a,b)=>(b.updated||b.t||0)-(a.updated||a.t||0));
- if(LIM())return projPage(me,ls);
  return `<div class="card"><h2>Converted leads (${ls.length})</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">Change the stage from the dropdown. Leads with no registration yet have a “Start registration” button.</p><div class="scroll"><table><thead><tr><th>Lead</th><th>Phone</th><th>Worker</th><th>Stage</th><th></th></tr></thead><tbody>${ls.map(l=>{const r=regOf(l.id);return `<tr><td><b>${esc(l.name||"—")}</b></td><td>${esc(l.phone||"")}</td><td>${esc((U(l.assigned)||{}).name||"—")}</td><td>${r?(isMgr()?stageSel(r):stageTag(r)):'<span class="mute">Not started</span>'}</td><td>${r?`<button data-y="regopen" data-id="${esc(r.id)}">Open</button>`:`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mute">No converted leads yet</td></tr>`}</tbody></table></div></div>`};
 
 /* ---------- v10: Crescora projects (converted lead → quotation → advance → work → delivered → full payment) ---------- */
@@ -1536,6 +1538,64 @@ document.addEventListener("change",async e=>{const sel=e.target.closest("[data-p
  <label for="supi">Company UPI ID</label><input id="supi" value="${esc(S.settings.upi||"")}" placeholder="e.g. crescora@okhdfcbank" autocapitalize="off">
  <label for="supn">Name shown to the payer</label><input id="supn" value="${esc(S.settings.upiName||"")}" placeholder="${esc(BR().name)}">
  <p id="supe" class="red" style="min-height:18px;margin:6px 0"></p><button class="pri" data-y="saveupi">Save UPI</button></div>`}}
+
+/* ---------- v11: onboarding (documents before payment) and meetings with the candidate ---------- */
+const ONB=[["passport","Passport copy"],["photo","Passport-size photo"],["resume","Resume / CV"],["education","Education certificates"],["experience","Experience letter"],["idproof","Aadhaar / ID proof"],["medical","Medical report"]];
+const onbOf=r=>r.onb||{items:[],doneAt:null};
+function onbSec(r){const o=onbOf(r),n=(o.items||[]).length;return `<div class="regsec ${o.doneAt?"done":""}"><h3><span class="num">${o.doneAt?"✓":"0"}</span>Onboarding</h3><p class="mute" style="margin:0;font-size:13.5px">${o.doneAt?`Finished ${fmtDT(o.doneAt)}${o.by?" · "+esc(o.by):""}`:`Documents received: <b>${n}/${ONB.length}</b>`}</p><div class="regbtns"><button class="ghost" data-y="onbopen" data-id="${esc(r.id)}">${o.doneAt?"View onboarding":"Open onboarding"}</button></div></div>`}
+function onbModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead),o=onbOf(r),mgr=isMgr(),paid=r.pay==="Paid";
+ modal(`<div class="wide"><div class="row"><h2 style="margin:0">Onboarding · ${esc(l.name)}</h2><span class="sp"></span>${stageTag(r)}</div>
+ <p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(l.phone)} · tick each document when you receive it.</p>
+ <div class="onbl">${ONB.map(([k,t])=>`<label style="display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line,#e5e7eb);font-weight:500"><input type="checkbox" data-onb="${k}" ${(o.items||[]).includes(k)?"checked":""} ${o.doneAt&&paid?"disabled":""} style="width:20px;height:20px;min-height:0">${t}</label>`).join("")}</div>
+ <label for="onbn" style="margin-top:10px">Note (optional)</label><input id="onbn" value="${esc(o.note||"")}" placeholder="e.g. passport expires next year">
+ <p id="oerr" class="red" style="min-height:18px;margin:8px 0 0"></p>
+ <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" data-y="onbsave" data-id="${esc(r.id)}">Save</button>${mgr&&!o.doneAt?`<button class="pri" data-y="onbdone" data-id="${esc(r.id)}">✓ Onboarding finished</button>`:""}${mgr&&o.doneAt&&!paid?`<button class="ghost" data-y="onbundo" data-id="${esc(r.id)}">Reopen</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(r.id)}">Registration ›</button><button data-y="closego">Close</button></div></div>`)}
+const onbItems=()=>[...document.querySelectorAll("#mbox [data-onb]")].filter(x=>x.checked).map(x=>x.dataset.onb);
+const oerr=m=>{const e=document.getElementById("oerr");if(e)e.textContent=m;else toast(m)};
+VIEWS.onboarding=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id),pend=all.filter(r=>curStage(r)==="onb"),fin=all.filter(r=>curStage(r)!=="onb"&&onbOf(r).doneAt);
+ const row=r=>{const l=L(r.lead),o=onbOf(r),n=(o.items||[]).length;return `<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.phone)}</span></td><td>${esc((U(l.assigned)||{}).name||"—")}</td><td><div style="background:var(--line,#e5e7eb);border-radius:99px;height:8px;width:120px;overflow:hidden"><div style="height:8px;width:${Math.round(n/ONB.length*100)}%;background:${n===ONB.length?"#16a34a":"#d97706"}"></div></div><span class="mute" style="font-size:12.5px">${n}/${ONB.length} documents</span></td><td>${o.doneAt?`<span class="stage ok">Finished</span> <span class="mute" style="font-size:12px">${fmtDT(o.doneAt)}</span>`:'<span class="stage wait">In progress</span>'}</td><td><button class="pri" data-y="onbopen" data-id="${esc(r.id)}">Open</button></td></tr>`};
+ const tb=(rows,empty)=>`<div class="scroll"><table><thead><tr><th>Candidate</th><th>Worker</th><th>Documents</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(row).join("")||`<tr><td colspan="5" class="mute">${empty}</td></tr>`}</tbody></table></div>`;
+ return `<p class="mute" style="margin:0 0 14px">After a lead is converted, collect the candidate's documents here. When onboarding is finished, the registration payment comes next.</p>
+ <div class="card"><h2>Onboarding in progress (${pend.length})</h2>${tb(pend,"No one waiting – convert a lead to start")}</div>
+ <div class="card" style="margin-top:16px"><h2>Onboarding finished (${fin.length})</h2>${tb(fin.slice(0,50),"None yet")}</div>`};
+// meetings
+const MTG_MODES=["Zoom","Google Meet","Phone call","Office visit","WhatsApp video"],MTG_ST=["Scheduled","Done","Missed","Cancelled"];
+const mtgsOf=rid=>(S.meetings||[]).filter(m=>m.reg===rid).sort((a,b)=>a.at-b.at);
+const nextMtg=rid=>mtgsOf(rid).find(m=>m.status==="Scheduled"&&m.at>Date.now()-3600e3);
+const mtgTag=m=>`<span class="stage ${m.status==="Done"?"ok":m.status==="Scheduled"?"wait":"bad"}">${esc(m.status)}</span>`;
+function mtgSec(r){const ms=mtgsOf(r.id),nx=nextMtg(r.id);return `<div class="regsec"><h3>📅 Meetings with the candidate</h3>${nx?`<p style="margin:0">Next: <b>${fmtDT(nx.at)}</b> · ${esc(nx.mode)}</p>`:`<p class="mute" style="margin:0;font-size:13.5px">No upcoming meeting.</p>`}${ms.length?`<p class="mute" style="margin:4px 0 0;font-size:12.5px">${ms.length} meeting${ms.length>1?"s":""} in total</p>`:""}<div class="regbtns"><button class="pri" data-y="mtgnew" data-reg="${esc(r.id)}">+ Schedule next meeting</button>${ms.length?`<a class="ghost" href="#meetings" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none">All meetings</a>`:""}</div></div>`}
+function mtgModal(rid,mid){const r=regById(rid);if(!r)return close();const l=L(r.lead),m=mid?(S.meetings||[]).find(x=>x.id===mid):null,last=mtgsOf(rid).slice(-1)[0]||{};
+ const mode=m?m.mode:(last.mode||"Zoom");
+ modal(`<div class="wide"><h2 style="margin:0">${m?"Meeting":"Schedule next meeting"} · ${esc(l.name)}</h2><p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(l.phone)}</p>
+ <div class="row"><div style="flex:1;min-width:200px"><label for="mgat">Date & time</label><input id="mgat" type="datetime-local" value="${m?toLocalInput(m.at):""}"></div><div style="flex:1;min-width:160px"><label for="mgmd">How</label><select id="mgmd">${MTG_MODES.map(x=>`<option ${x===mode?"selected":""}>${x}</option>`).join("")}</select></div>${m?`<div style="flex:1;min-width:140px"><label for="mgst">Status</label><select id="mgst">${MTG_ST.map(x=>`<option ${x===m.status?"selected":""}>${x}</option>`).join("")}</select></div>`:""}</div>
+ <label for="mglk">Zoom / Google Meet link (optional)</label><input id="mglk" value="${esc(m?m.link:(last.link||""))}" placeholder="https://…" autocapitalize="off">
+ <label for="mgpl">Place / phone (optional)</label><input id="mgpl" value="${esc(m?m.place:"")}" placeholder="e.g. Office, 2nd floor">
+ <label for="mgnt">Agenda / note (optional)</label><input id="mgnt" value="${esc(m?m.note:"")}" placeholder="e.g. Document check, visa update">
+ <p id="mgerr" class="red" style="min-height:18px;margin:8px 0 0"></p>
+ <div class="row" style="gap:8px;flex-wrap:wrap"><button class="pri" data-y="mtgsave" data-reg="${esc(rid)}" data-id="${m?esc(m.id):""}">${m?"Save":"Schedule"}</button>${m?`<button class="wa" data-y="mtgwa" data-id="${esc(m.id)}">📲 Send to candidate</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(rid)}">Registration ›</button><button data-y="closego">Close</button></div>
+ ${m&&m.sentAt?`<p class="mute" style="font-size:12.5px;margin:8px 0 0">Sent to the candidate ${fmtDT(m.sentAt)}</p>`:""}</div>`)}
+function mtgText(m){const l=L(m.lead);return `Hello ${(l.name||"").split(" ")[0]},\n\nYour next meeting with ${BR().name} is scheduled.\n\n📅 ${fmtDT(m.at)} (India time)\n📍 ${m.mode}${m.place?" – "+m.place:""}${m.link?"\n🔗 Join: "+m.link:""}${m.note?"\n📝 "+m.note:""}\n\nPlease be on time. Reply here if you need to change it.\n– ${BR().name}`}
+let MT="up";
+VIEWS.meetings=me=>{const all=(S.meetings||[]).filter(m=>L(m.lead)&&L(m.lead).id),now=Date.now();
+ const tabs=[["up","Upcoming",m=>m.status==="Scheduled"&&m.at>=now-3600e3],["today","Today",m=>new Date(m.at).toDateString()===new Date().toDateString()],["past","Past",m=>!(m.status==="Scheduled"&&m.at>=now-3600e3)]];
+ const f=(tabs.find(t=>t[0]===MT)||tabs[0])[2],rows=all.filter(f).sort((a,b)=>MT==="past"?b.at-a.at:a.at-b.at);
+ const regs=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id);
+ return `<p class="mute" style="margin:0 0 14px">Meetings with candidates after conversion – schedule the next one and send the details on WhatsApp.</p>
+ <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><div class="regtabs" style="margin:0">${tabs.map(([k,t,fn])=>`<button class="ghost ${k===MT?"on":""}" data-y="mttab" data-k="${k}">${t} (${all.filter(fn).length})</button>`).join("")}</div><span class="sp"></span>${regs.length?`<select id="mgpick" aria-label="Candidate" style="min-height:42px;max-width:240px"><option value="">Pick a candidate…</option>${regs.map(r=>`<option value="${esc(r.id)}">${esc(L(r.lead).name)}</option>`).join("")}</select><button class="pri" data-y="mtgpick">+ Schedule meeting</button>`:""}</div>
+ <div class="card scroll"><table><thead><tr><th>Candidate</th><th>When</th><th>How</th><th>Status</th><th>Sent</th><th></th></tr></thead><tbody>${rows.map(m=>{const l=L(m.lead);return `<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.phone)}</span></td><td>${fmtDT(m.at)}</td><td>${esc(m.mode)}${m.link?`<br><a href="${esc(m.link)}" target="_blank" rel="noopener" style="color:var(--blue);font-size:12.5px">Join link</a>`:""}${m.place?`<br><span class="mute" style="font-size:12.5px">${esc(m.place)}</span>`:""}</td><td>${mtgTag(m)}</td><td>${m.sentAt?`<span class="mute" style="font-size:12.5px">${fmtDT(m.sentAt)}</span>`:"—"}</td><td style="white-space:nowrap"><button class="pri" data-y="mtgopen" data-id="${esc(m.id)}" data-reg="${esc(m.reg)}">Open</button> <button class="wa" data-y="mtgwa" data-id="${esc(m.id)}">📲</button></td></tr>`}).join("")||`<tr><td colspan="6" class="mute">No meetings here</td></tr>`}</tbody></table></div>`};
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="onb"],[data-y^="mtg"],[data-y="mttab"]');if(!b)return;const d=b.dataset,y=d.y;
+ if(y==="onbopen")return onbModal(d.id);
+ if(y==="onbsave"||y==="onbdone"||y==="onbundo"){const j=await api("onbSave",{id:d.id,items:onbItems(),note:rv("onbn"),...(y==="onbdone"?{done:true}:y==="onbundo"?{done:false}:{})},{keepModal:true,err:oerr});if(j)onbModal(d.id);return}
+ if(y==="mttab"){MT=d.k;return render()}
+ if(y==="mtgnew")return mtgModal(d.reg);
+ if(y==="mtgpick"){const v=(document.getElementById("mgpick")||{}).value;if(!v)return toast("Pick a candidate first");return mtgModal(v)}
+ if(y==="mtgopen")return mtgModal(d.reg,d.id);
+ if(y==="mtgsave"){const er=m=>{const x=document.getElementById("mgerr");if(x)x.textContent=m;else toast(m)};const at=rv("mgat")?new Date(rv("mgat")).getTime():0;
+  const j=await api("mtgSave",{reg:d.reg,id:d.id||null,at,mode:rv("mgmd"),link:rv("mglk"),place:rv("mgpl"),note:rv("mgnt"),status:rv("mgst")||"Scheduled"},{keepModal:true,err:er});if(j&&j.mtgId)mtgModal(d.reg,j.mtgId);return}
+ if(y==="mtgwa"){const m=(S.meetings||[]).find(x=>x.id===d.id);if(!m)return;const w=window.open("about:blank","_blank"),u=waLink(L(m.lead).phone,mtgText(m));if(w){w.location.href=u;try{w.opener=null}catch(x){}}else location.href=u;
+  const inModal=!!b.closest("#mbox");const j=await api("mtgSent",{id:m.id},inModal?{keepModal:true}:{});if(j&&inModal)mtgModal(m.reg,m.id);return}});
+// Converted page: next meeting + quick meeting button
+{const base=VIEWS.converted;VIEWS.converted=me=>{let x=base(me);return x.replace(/<button data-y="regopen" data-id="([^"]+)">Open<\/button>/g,(a,id)=>{const nx=nextMtg(id);return `${a} <button class="ghost" data-y="mtgnew" data-reg="${id}" title="Schedule next meeting">📅 Meeting</button>${nx?`<br><span class="mute" style="font-size:12px">Next: ${fmtDT(nx.at)}</span>`:""}`})}}
 }
 </script>
 </body>

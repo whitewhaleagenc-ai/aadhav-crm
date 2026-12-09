@@ -202,6 +202,17 @@ function ensureProj(ctx, l) {
 }
 const rupee = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
+// ---------- onboarding (documents collected before payment) and meetings with the candidate ----------
+const ONB_ITEMS = ["passport", "photo", "resume", "education", "experience", "idproof", "medical"];
+const MTG_MODES = ["Zoom", "Google Meet", "Phone call", "Office visit", "WhatsApp video"];
+const MTG_STATUS = ["Scheduled", "Done", "Missed", "Cancelled"];
+function onbOf(r) { return J(r.onb, { items: [], doneAt: null, by: "", note: "" }); }
+function onbFinish(ctx, r) {
+  const o = onbOf(r); if (o.doneAt) return;
+  o.doneAt = now(); o.by = ctx.user.name; db.prepare("UPDATE regs SET onb=? WHERE id=?").run(JSON.stringify(o), r.id);
+  regLog(ctx, r, "Onboarding finished");
+}
+
 // Saving a quotation from a project links it and moves a new project to "Quotation sent"
 function linkQuote(ctx, projId, quoteId, total) {
   if (!projId) return;
@@ -378,8 +389,7 @@ const A = {
     const fu = followFor(d.status, d.follow);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text);
-    if (d.status === "Converted" && ctx.limited) { const projId = ensureProj(ctx, { ...l, status: d.status }); return { msg: "Lead converted – set the project amounts", projId }; }
-    if (d.status === "Converted" && !ctx.limited) { const regId = ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – now send the payment QR", regId }; }
+    if (d.status === "Converted") { const regId = ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – start the onboarding", regId }; }
     return { msg: "Lead updated" };
   },
   addNote(ctx, d) { const l = leadFor(ctx, d.lead); need(str(d.text), "Write a note first"); note(ctx, l.id, d.text); return { msg: "Note saved" }; },
@@ -789,9 +799,49 @@ const A = {
     return { msg: "Login PIN saved – everyone at " + ctx.co.name + " now needs it to log in" };
   },
 
-  // ---------- after "Converted": registration → payment QR → paid → interview ----------
+  // ---------- onboarding ----------
+  onbSave(ctx, d) {
+    const r = regFor(ctx, d.id), o = onbOf(r);
+    const items = (Array.isArray(d.items) ? d.items : []).filter(k => ONB_ITEMS.includes(k));
+    const added = items.filter(k => !o.items.includes(k)), removed = o.items.filter(k => !items.includes(k));
+    o.items = [...new Set(items)]; if (d.note !== undefined) o.note = str(d.note, 500);
+    if (d.done === true) { role(ctx, "Admin", "Sales Manager"); if (!o.doneAt) { o.doneAt = now(); o.by = ctx.user.name; } }
+    if (d.done === false) { role(ctx, "Admin", "Sales Manager"); need(r.pay_status !== "Paid", "Payment is already received – onboarding can't be reopened"); o.doneAt = null; o.by = ""; }
+    db.prepare("UPDATE regs SET onb=?, updated=? WHERE id=?").run(JSON.stringify(o), now(), r.id);
+    const parts = [];
+    if (added.length) parts.push("received " + added.join(", ")); if (removed.length) parts.push("removed " + removed.join(", "));
+    if (d.done === true) parts.push("onboarding finished"); if (d.done === false) parts.push("onboarding reopened");
+    regLog(ctx, r, "Onboarding: " + (parts.join(" · ") || "saved"));
+    return { msg: d.done === true ? "Onboarding finished – now the payment" : d.done === false ? "Onboarding reopened" : "Onboarding saved" };
+  },
+  // ---------- meetings with the candidate ----------
+  mtgSave(ctx, d) {
+    const r = regFor(ctx, d.reg);
+    const at = +d.at || 0; need(at > 0, "Pick the meeting date and time");
+    const status = MTG_STATUS.includes(d.status) ? d.status : "Scheduled";
+    const mode = MTG_MODES.includes(d.mode) ? d.mode : "Zoom";
+    const link = str(d.link, 500); need(!link || /^https:\/\/\S+$/i.test(link), "The meeting link must start with https://");
+    const place = str(d.place, 200), note = str(d.note, 500);
+    const when = new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    if (d.id) {
+      const m = db.prepare("SELECT * FROM meetings WHERE id=? AND co=? AND reg=?").get(str(d.id, 40), ctx.co.id, r.id); need(m, "Meeting not found", 404);
+      db.prepare("UPDATE meetings SET at=?, mode=?, link=?, place=?, note=?, status=?, updated=? WHERE id=?").run(at, mode, link || null, place || null, note || null, status, now(), m.id);
+      regLog(ctx, r, `Meeting updated – ${status} · ${when} · ${mode}`); return { msg: "Meeting updated", mtgId: m.id };
+    }
+    if (status === "Scheduled") need(at > now() - 60 * 60000, "The meeting time must be in the future");
+    const id = insert("meetings", "M", { co: ctx.co.id, reg: r.id, lead: r.lead, at, mode, link: link || null, place: place || null, note: note || null, status, by_u: ctx.user.id, by_name: ctx.user.name, created: now(), updated: now() });
+    regLog(ctx, r, `Meeting scheduled – ${when} · ${mode}`);
+    return { msg: "Meeting scheduled", mtgId: id };
+  },
+  mtgSent(ctx, d) {
+    const m = db.prepare("SELECT * FROM meetings WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id); need(m, "Meeting not found", 404);
+    const r = regFor(ctx, m.reg);
+    db.prepare("UPDATE meetings SET sent_at=?, updated=? WHERE id=?").run(now(), now(), m.id);
+    regLog(ctx, r, "Meeting details sent to the candidate on WhatsApp"); return { msg: "Marked as sent" };
+  },
+
+  // ---------- after "Converted": onboarding → registration → payment QR → paid → interview ----------
   regStart(ctx, d) {
-    mainOnly(ctx);
     const l = leadFor(ctx, d.lead);
     need(l.status === "Converted", "Mark the lead as Converted first");
     return { msg: "Registration started", id: ensureReg(ctx, l, d) };
@@ -808,7 +858,7 @@ const A = {
   paySent(ctx, d) {
     const r = regFor(ctx, d.id);
     need(r.amount > 0, "Enter the registration amount first");
-    need(settingsOf(ctx.co.id).upi, "Ask the admin to add the company UPI ID in Settings");
+    need(settingsOf(ctx.co.id).upi, ctx.limited ? "Ask the admin to add the company UPI ID (Profile → Payment QR)" : "Ask the admin to add the company UPI ID in Settings");
     need(r.pay_status !== "Paid", "Already paid");
     db.prepare("UPDATE regs SET pay_status='QR sent', qr_sent_at=?, updated=? WHERE id=?").run(now(), now(), r.id);
     regLog(ctx, r, `Payment QR (₹${r.amount.toLocaleString("en-IN")}) sent on WhatsApp`);
@@ -825,6 +875,7 @@ const A = {
       regLog(ctx, r, "Payment mark removed"); return { msg: "Payment mark removed" };
     }
     need(r.pay_status !== "Paid", "Already marked as paid");
+    onbFinish(ctx, r);
     db.prepare("UPDATE regs SET pay_status='Paid', paid_at=?, paid_ref=?, paid_by=?, updated=? WHERE id=?").run(now(), ref || null, ctx.user.name, now(), r.id);
     regLog(ctx, r, `Payment received ₹${r.amount.toLocaleString("en-IN")}${ref ? " · Ref " + ref : ""}`);
     return { msg: "Marked as paid" };
@@ -928,7 +979,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
