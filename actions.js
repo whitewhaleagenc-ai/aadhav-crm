@@ -799,6 +799,21 @@ const A = {
     return { msg: "Login PIN saved – everyone at " + ctx.co.name + " now needs it to log in" };
   },
 
+  // ---------- tracker: money in / out (for profit) ----------
+  moneyAdd(ctx, d) {
+    role(ctx, "Admin", "Sales Manager"); need(!(ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id), "Not available", 403);
+    const day = str(d.d, 10); need(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)), "Pick the date");
+    const kind = d.kind === "Income" ? "Income" : "Expense";
+    const amount = Math.round(+d.amount || 0); need(amount > 0 && amount <= 100000000, "Enter the amount");
+    const cat = str(d.cat, 60) || (kind === "Income" ? "Other income" : "Other"), note = str(d.note, 300);
+    insert("money", "X", { co: ctx.co.id, d: day, kind, cat, amount, note: note || null, by_name: ctx.user.name, t: now() });
+    return { msg: `${kind} ₹${amount.toLocaleString("en-IN")} added` };
+  },
+  moneyDel(ctx, d) {
+    role(ctx, "Admin"); const m = db.prepare("SELECT * FROM money WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id); need(m, "Not found", 404);
+    db.prepare("DELETE FROM money WHERE id=?").run(m.id); return { msg: "Entry deleted" };
+  },
+
   // ---------- onboarding ----------
   onbSave(ctx, d) {
     const r = regFor(ctx, d.id), o = onbOf(r);
@@ -979,7 +994,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
