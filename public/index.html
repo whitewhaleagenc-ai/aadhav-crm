@@ -1601,7 +1601,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
  for(const N of [NAV,NAV_LIM]){add(N.Admin,"tracker","Tracker","meetings");add(N["Sales Manager"],"tracker","Tracker","meetings")}})();
 const istDay=t=>new Date(t+19800000).toISOString().slice(0,10);
-const TR={from:istDay(Date.now()),to:istDay(Date.now()),key:"",data:null,err:"",loading:false};
+const TR={from:istDay(Date.now()).slice(0,8)+"01",to:istDay(Date.now()),key:"",data:null,err:"",loading:false};
 const EXP_CATS=["Salary","Rent","Ads / marketing","Lead sources (Apna, Naukri…)","Software / tools","Travel","Phone / internet","Office","Other"],INC_CATS=["Quotation / project","Service fee","Commission","Other income"];
 function trLoad(force){const k=TR.from+"|"+TR.to+"|"+BR().name;if(TR.loading||(!force&&TR.key===k))return;TR.loading=true;TR.err="";
  fetch(`/api/report?from=${TR.from}&to=${TR.to}`).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||"Could not load");TR.data=j;TR.key=k})).catch(e=>{TR.err=e.message}).finally(()=>{TR.loading=false;if(view==="tracker")render()})}
@@ -1612,34 +1612,47 @@ function trQuick(k){const d=new Date(Date.now()+19800000),y=d.getUTCFullYear(),m
 const tmins=sec=>sec>=3600?`${Math.floor(sec/3600)}h ${Math.round(sec%3600/60)}m`:`${Math.round(sec/60)}m`;
 const TF=[["leads","New leads"],["calls","Calls"],["followups","Follow-ups"],["converted","Converted"],["regs","Registrations"],["payments","Payments"],["income","Income (₹)"],["expense","Expenses (₹)"]];
 let TE=null;
+const TG={};// unsaved grid edits by date
+const trDays=()=>{const out=[];let t=Date.parse(TR.from+"T12:00:00Z");const end=Date.parse(TR.to+"T12:00:00Z");while(t<=end&&out.length<92){out.push(new Date(t).toISOString().slice(0,10));t+=86400e3}return out};
+const isMoney=k=>k==="income"||k==="expense";
+function tgRow(d){const r=(TR.data&&TR.data.rows.find(x=>x.date===d))||{};const g=TG[d]||{};const o={date:d,activity:g.activity!=null?g.activity:(r.activity||""),by:r.by||""};TF.forEach(([k])=>o[k]=g[k]!=null?(+g[k]||0):(r[k]||0));o.profit=o.income-o.expense;o.saved=!!r.date;return o}
 VIEWS.tracker=me=>{trLoad();const R=TR.data,adm=me.role==="Admin",today=istDay(Date.now());
- const e=TE||{d:today};const exist=R&&R.rows.find(r=>r.date===e.d);
- const form=`<div class="card" style="margin-bottom:16px"><h2>${TE&&TE.edit?"Edit entry":"Add today's entry"}</h2><p class="mute" style="margin:2px 0 10px;font-size:13.5px">Type the day's numbers by hand. Saving the same date again updates that day.</p>
- <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div><label for="tkd">Date</label><input id="tkd" type="date" value="${esc(e.d)}" max="${today}"></div>
- ${TF.map(([k,t])=>`<div style="width:${k==="income"||k==="expense"?130:105}px"><label for="tk_${k}">${t}</label><input id="tk_${k}" inputmode="numeric" value="${e[k]!=null&&e[k]!==0?e[k]:""}" placeholder="0" oninput="this.value=this.value.replace(/\D/g,'')"></div>`).join("")}</div>
- <label for="tka" style="margin-top:10px">Daily activities</label><textarea id="tka" rows="3" placeholder="e.g. Posted 2 jobs on Apna, 5 interviews fixed, client meeting with Al Noor…">${esc(e.activity||"")}</textarea>
- <p id="tkerr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row" style="gap:8px"><button class="pri" data-y="tksave">${TE&&TE.edit?"Save changes":"Save entry"}</button>${TE?`<button class="ghost" data-y="tkcancel">Cancel</button>`:""}</div></div>`;
  const qb=[["today","Today"],["yday","Yesterday"],["7","Last 7 days"],["30","Last 30 days"],["month","This month"],["lmonth","Last month"]];
- const head=`<div class="card" style="margin-bottom:16px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+ const head=`<div class="card" style="margin-bottom:14px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
   <div><label for="trf">From</label><input id="trf" type="date" value="${TR.from}" max="${today}"></div><div><label for="trt">To</label><input id="trt" type="date" value="${TR.to}" max="${today}"></div>
   <button class="pri" data-y="trgo">Search</button><span class="sp"></span><button class="ghost" data-y="trxl">⬇ Download Excel</button></div>
   <div class="regtabs" style="margin:10px 0 0">${qb.map(([k,t])=>{const [f,to]=trQuick(k);return `<button class="ghost ${f===TR.from&&to===TR.to?"on":""}" data-y="trq" data-k="${k}">${t}</button>`}).join("")}</div></div>`;
- if(!R)return `${form}${head}<div class="card"><p class="mute">${TR.err?`<span class="red">${esc(TR.err)}</span>`:"Loading…"}</p></div>`;
- const T=R.totals,pc=v=>v>=0?"#16a34a":"#dc2626";
- const card=(t,v,c)=>`<div class="card" style="padding:14px 16px;min-width:130px;flex:1"><div class="mute" style="font-size:13px">${t}</div><div style="font-size:22px;font-weight:800;margin-top:4px${c?";color:"+c:""}">${v}</div></div>`;
- return `${form}<p class="mute" style="margin:0 0 10px">${esc(R.co)} · ${R.from===R.to?trD(R.from):`${trD(R.from)} → ${trD(R.to)}`} · ${R.rows.length} entr${R.rows.length===1?"y":"ies"}${TR.loading?" · updating…":""}</p>${head}
- <div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:16px">${card("New leads",T.leads)}${card("Calls",T.calls)}${card("Converted",T.converted)}${card("Registrations",T.regs)}${card("Income",inr(T.income))}${card("Expenses",inr(T.expense))}${card("Profit",inr(T.profit),pc(T.profit))}</div>
- <div class="card"><h2>Daily tracker</h2><div class="scroll"><table><thead><tr><th>Date</th>${TF.map(([,t])=>`<th>${t.replace(" (₹)","")}</th>`).join("")}<th>Profit</th><th>Daily activities</th><th></th></tr></thead><tbody>
- ${R.rows.slice().reverse().map(r=>`<tr><td><b>${trD(r.date)}</b><br><span class="mute" style="font-size:11.5px">${esc(r.by)}</span></td>${TF.map(([k])=>`<td>${k==="income"||k==="expense"?inr(r[k]):r[k]}</td>`).join("")}<td style="font-weight:700;color:${pc(r.profit)}">${inr(r.profit)}</td><td style="max-width:320px;white-space:pre-wrap;font-size:13px">${esc(r.activity)}</td><td style="white-space:nowrap"><button class="ghost" data-y="tkedit" data-d="${r.date}">Edit</button>${adm?` <button class="ghost" data-y="tkdel" data-d="${r.date}" aria-label="Delete">🗑</button>`:""}</td></tr>`).join("")||`<tr><td colspan="12" class="mute">No entries for these dates – add one above</td></tr>`}
- ${R.rows.length>1?`<tr style="font-weight:800;border-top:2px solid var(--line,#ddd)"><td>Total</td>${TF.map(([k])=>`<td>${k==="income"||k==="expense"?inr(T[k]):T[k]}</td>`).join("")}<td style="color:${pc(T.profit)}">${inr(T.profit)}</td><td></td><td></td></tr>`:""}</tbody></table></div></div>`};
-document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="tksave"],[data-y="tkedit"],[data-y="tkdel"],[data-y="tkcancel"]');if(!b)return;const y=b.dataset.y;
- if(y==="tkcancel"){TE=null;return render()}
- if(y==="tkedit"){const r=TR.data&&TR.data.rows.find(x=>x.date===b.dataset.d);if(!r)return;TE={...r,d:r.date,edit:true};render();scrollTo({top:0,behavior:"smooth"});return}
- if(y==="tkdel"){if(!confirm("Delete the entry for "+trD(b.dataset.d)+"?"))return;const j=await api("trackDel",{d:b.dataset.d});if(j)trLoad(true);return}
- if(y==="tksave"){const d={d:rv("tkd"),activity:rv("tka")};TF.forEach(([k])=>d[k]=rv("tk_"+k)||0);const er=m=>{const x=document.getElementById("tkerr");if(x)x.textContent=m};
-  const j=await api("trackSave",d,{err:er});if(j){TE=null;if(d.d<TR.from||d.d>TR.to){TR.from=TR.from>d.d?d.d:TR.from;TR.to=TR.to<d.d?d.d:TR.to}trLoad(true)}}});
-// typing a date that already has an entry loads it for editing
-document.addEventListener("change",e=>{if(e.target.id!=="tkd")return;const d=e.target.value,r=TR.data&&TR.data.rows.find(x=>x.date===d);const cur={d};TF.forEach(([k])=>cur[k]=rv("tk_"+k));cur.activity=rv("tka");TE=r?{...r,d,edit:true}:{...cur,edit:false};render()});
+ if(!R)return `${head}<div class="card"><p class="mute">${TR.err?`<span class="red">${esc(TR.err)}</span>`:"Loading…"}</p></div>`;
+ const days=trDays(),rows=days.map(tgRow),B="border:1px solid var(--line,#e2e2e2)";
+ const cell=(d,k,v,w)=>`<td style="padding:0;${B}"><input data-tg="${d}" data-k="${k}" ${k==="activity"?"":'inputmode="numeric"'} value="${esc(v===0?"":String(v))}" placeholder="${k==="activity"?"":"0"}" aria-label="${k} ${d}" style="width:${w}px;border:0;border-radius:0;box-shadow:none;background:transparent;padding:8px;min-height:38px;font-size:14px${k==="activity"?"":";text-align:right"}"></td>`;
+ return `<p class="mute" style="margin:0 0 10px">${esc(R.co)} · type straight into the cells like Excel – each row saves by itself. Enter / ↑ ↓ moves between rows.</p>${head}
+ <div class="card" style="padding:12px"><div class="scroll"><table id="tgrid" style="border-collapse:collapse;min-width:100%"><thead><tr style="background:#1e3a5f"><th style="color:#fff;padding:9px">Date</th>${TF.map(([,t])=>`<th style="color:#fff;padding:9px;text-align:right">${t}</th>`).join("")}<th style="color:#fff;padding:9px;text-align:right">Profit</th><th style="color:#fff;padding:9px">Daily activities</th><th style="color:#fff;padding:9px"></th></tr></thead><tbody>
+ ${rows.map(r=>`<tr data-row="${r.date}"><td style="${B};padding:6px 10px;white-space:nowrap;font-weight:700">${trD(r.date)}<div class="mute" style="font-size:11px;font-weight:400">${new Date(r.date+"T12:00:00Z").toLocaleDateString("en-IN",{weekday:"short"})}</div></td>
+  ${TF.map(([k])=>cell(r.date,k,r[k],isMoney(k)?92:62)).join("")}
+  <td data-pf="${r.date}" style="${B};padding:6px 10px;text-align:right;font-weight:700;color:${r.profit>=0?"#16a34a":"#dc2626"}">${r.income||r.expense?inr(r.profit):""}</td>
+  ${cell(r.date,"activity",r.activity,300)}
+  <td data-st="${r.date}" style="${B};padding:4px 8px;white-space:nowrap;font-size:12px" class="mute">${r.saved?"✓ saved":""}${r.saved&&adm?` <button class="ghost" data-y="tkdel" data-d="${r.date}" aria-label="Clear row" style="min-height:30px;padding:0 8px">🗑</button>`:""}</td></tr>`).join("")}
+ </tbody><tfoot><tr id="tgtot" style="font-weight:800;background:#e8f5e9">${tgTotals(rows)}</tr></tfoot></table></div></div>`};
+function tgTotals(rows){const B="border:1px solid var(--line,#e2e2e2)",T={};TF.forEach(([k])=>T[k]=rows.reduce((a,r)=>a+(+r[k]||0),0));const p=T.income-T.expense;
+ return `<td style="padding:9px 10px;${B}">TOTAL</td>${TF.map(([k])=>`<td style="padding:9px 8px;text-align:right;${B}">${isMoney(k)?inr(T[k]):T[k]}</td>`).join("")}<td style="padding:9px 10px;text-align:right;${B};color:${p>=0?"#16a34a":"#dc2626"}">${inr(p)}</td><td style="${B}"></td><td style="${B}"></td>`}
+function tgRefresh(d){const r=tgRow(d),pf=document.querySelector(`[data-pf="${d}"]`);if(pf){pf.textContent=r.income||r.expense?inr(r.profit):"";pf.style.color=r.profit>=0?"#16a34a":"#dc2626"}
+ const t=document.getElementById("tgtot");if(t)t.innerHTML=tgTotals(trDays().map(tgRow))}
+const tgTimers={};
+const tgBusy={};
+async function tgSave(d){if(tgBusy[d]){tgBusy[d]=2;return}tgBusy[d]=1;const sent={...(TG[d]||{})};const r=tgRow(d),st=document.querySelector(`[data-st="${d}"]`);if(st)st.textContent="saving…";
+ const data={d,activity:r.activity};TF.forEach(([k])=>data[k]=r[k]);
+ const j=await api("trackSave",data,{silent:true,noRender:true,err:m=>{if(st)st.innerHTML=`<span class="red">${esc(m)}</span>`}});
+ if(j){const R=TR.data;if(R){const i=R.rows.findIndex(x=>x.date===d),row={...r,by:(U(S.me)||{}).name||""};if(i<0)R.rows.push(row);else R.rows[i]=row;R.rows.sort((a,b)=>a.date<b.date?-1:1)}const g=TG[d]||{};for(const k in sent)if(g[k]===sent[k])delete g[k];if(!Object.keys(g).length)delete TG[d];if(st&&!TG[d])st.textContent="✓ saved"}
+ const again=tgBusy[d]===2||(j&&TG[d]);tgBusy[d]=0;if(again)tgSave(d)}
+document.addEventListener("input",e=>{const x=e.target.closest("[data-tg]");if(!x)return;const d=x.dataset.tg,k=x.dataset.k;if(k!=="activity")x.value=x.value.replace(/\D/g,"");
+ TG[d]=TG[d]||{};TG[d][k]=x.value;tgRefresh(d);const st=document.querySelector(`[data-st="${d}"]`);if(st)st.textContent="…";clearTimeout(tgTimers[d]);tgTimers[d]=setTimeout(()=>tgSave(d),1200)});
+document.addEventListener("change",e=>{const x=e.target.closest("[data-tg]");if(!x)return;const d=x.dataset.tg;if(TG[d]){clearTimeout(tgTimers[d]);tgSave(d)}});
+document.addEventListener("keydown",e=>{const x=e.target.closest("[data-tg]");if(!x||!["Enter","ArrowDown","ArrowUp"].includes(e.key))return;
+ const tr=x.closest("tr"),col=[...tr.querySelectorAll("[data-tg]")].indexOf(x),next=e.key==="ArrowUp"?tr.previousElementSibling:tr.nextElementSibling;
+ if(next){const n=next.querySelectorAll("[data-tg]")[col];if(n){e.preventDefault();n.focus()}}});
+document.addEventListener("focusin",e=>{const x=e.target.closest("[data-tg]");if(x){x.style.outline="2px solid #2563eb";x.style.outlineOffset="-2px";try{x.select()}catch(z){}}});
+document.addEventListener("focusout",e=>{const x=e.target.closest("[data-tg]");if(x)x.style.outline=""});
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="tkdel"]');if(!b)return;if(!confirm("Clear the row for "+trD(b.dataset.d)+"?"))return;const j=await api("trackDel",{d:b.dataset.d});if(j){delete TG[b.dataset.d];trLoad(true)}});
 const trD=d=>{const [y,m,x]=d.split("-");return `${x}-${m}-${y}`};
 document.addEventListener("change",e=>{if(e.target.id==="mnk"){const c=document.getElementById("mnc");if(c)c.innerHTML=(e.target.value==="Income"?INC_CATS:EXP_CATS).map(x=>`<option>${x}</option>`).join("")}});
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="trgo"],[data-y="trq"],[data-y="trxl"],[data-y="mnadd"],[data-y="mndel"]');if(!b)return;const y=b.dataset.y;
@@ -1649,9 +1662,6 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="t
   const blob=await r.blob(),cd=r.headers.get("Content-Disposition")||"",name=(cd.match(/filename="([^"]+)"/)||[])[1]||"report.xlsx",u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast("Excel downloaded")}catch(x){toast(x.message)}b.disabled=false;b.textContent=old;return}
  if(y==="mnadd"){const er=m=>{const x=document.getElementById("mnerr");if(x)x.textContent=m};const j=await api("moneyAdd",{d:rv("mnd"),kind:rv("mnk"),cat:rv("mnc"),amount:rv("mna"),note:rv("mnn")},{err:er});if(j){trLoad(true)}return}
  if(y==="mndel"){if(!confirm("Delete this entry?"))return;const j=await api("moneyDel",{id:b.dataset.id});if(j)trLoad(true)}});
-// keep what is typed in the tracker form if the page refreshes
-document.addEventListener("input",e=>{const id=e.target.id||"";if(!/^tk(_|a$|d$)/.test(id))return;TE=TE||{d:rv("tkd")||istDay(Date.now()),edit:false};
- if(id==="tka")TE.activity=e.target.value;else if(id==="tkd")TE.d=e.target.value;else TE[id.slice(3)]=e.target.value});
 }
 </script>
 </body>
