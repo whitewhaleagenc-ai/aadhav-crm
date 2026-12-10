@@ -799,6 +799,27 @@ const A = {
     return { msg: "Login PIN saved – everyone at " + ctx.co.name + " now needs it to log in" };
   },
 
+  // ---------- tracker: one manual entry per day ----------
+  trackSave(ctx, d) {
+    role(ctx, "Admin", "Sales Manager"); need(!(ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id), "Not available", 403);
+    const day = str(d.d, 10); need(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)), "Pick the date");
+    const n = (k, max) => { const v = Math.round(+d[k] || 0); need(v >= 0 && v <= max, "Check the numbers"); return v; };
+    const row = { leads: n("leads", 100000), calls: n("calls", 100000), followups: n("followups", 100000), converted: n("converted", 100000), regs: n("regs", 100000),
+      payments: n("payments", 100000), income: n("income", 100000000), expense: n("expense", 100000000) };
+    const activity = str(d.activity, 2000);
+    const ex = db.prepare("SELECT n FROM track WHERE co=? AND d=?").get(ctx.co.id, day);
+    if (ex) db.prepare("UPDATE track SET leads=?,calls=?,followups=?,converted=?,regs=?,payments=?,income=?,expense=?,activity=?,by_name=?,t=? WHERE n=?")
+      .run(...Object.values(row), activity || null, ctx.user.name, now(), ex.n);
+    else db.prepare("INSERT INTO track (co,d,leads,calls,followups,converted,regs,payments,income,expense,activity,by_name,t) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(ctx.co.id, day, ...Object.values(row), activity || null, ctx.user.name, now());
+    return { msg: ex ? "Entry updated" : "Entry saved" };
+  },
+  trackDel(ctx, d) {
+    role(ctx, "Admin"); const day = str(d.d, 10);
+    need(db.prepare("DELETE FROM track WHERE co=? AND d=?").run(ctx.co.id, day).changes, "Not found", 404);
+    return { msg: "Entry deleted" };
+  },
+
   // ---------- tracker: money in / out (for profit) ----------
   moneyAdd(ctx, d) {
     role(ctx, "Admin", "Sales Manager"); need(!(ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id), "Not available", 403);
@@ -994,7 +1015,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
