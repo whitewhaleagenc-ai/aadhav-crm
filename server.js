@@ -258,14 +258,14 @@ app.post("/api/calls/:id/recording", auth, (req, res, next) => {
 // Play: anyone who may see the call. Download (?download=1): admins only.
 // Tracker report (JSON for the page, Excel for download) – admin and managers, own company only
 app.get("/api/report", auth, (req, res) => {
-  const R = require("./report"); if (!R.allowed(req.ctx)) return res.status(403).json({ error: "Not allowed" });
+  const R = require("./report"); if (!R.canSee(req.ctx, req.query.mode === "me" ? "me" : "co")) return res.status(403).json({ error: "Not allowed" });
   res.set("Cache-Control", "no-store").json(R.build(req.ctx, req.query));
 });
 app.get("/api/report.xlsx", auth, async (req, res) => {
-  const R = require("./report"); if (!R.allowed(req.ctx)) return res.status(403).json({ error: "Not allowed" });
+  const R = require("./report"); if (!R.canSee(req.ctx, req.query.mode === "me" ? "me" : "co")) return res.status(403).json({ error: "Not allowed" });
   try {
-    const rep = R.build(req.ctx, req.query), buf = await R.xlsx(rep);
-    const name = `${req.ctx.co.name.replace(/[^A-Za-z0-9]+/g, "-")}-report-${rep.from}${rep.to !== rep.from ? "-to-" + rep.to : ""}.xlsx`;
+    const rep = R.build(req.ctx, req.query); if (rep.mode === "me") rep.who = req.ctx.user.name; const buf = await R.xlsx(rep);
+    const name = `${req.ctx.co.name.replace(/[^A-Za-z0-9]+/g, "-")}-${rep.mode === "me" ? "my-tracker" : "tracker"}-${rep.from}${rep.to !== rep.from ? "-to-" + rep.to : ""}.xlsx`;
     res.set({ "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" }).send(Buffer.from(buf));
   } catch (e) { console.error("report.xlsx", e); res.status(500).json({ error: "Could not make the Excel file" }); }
 });

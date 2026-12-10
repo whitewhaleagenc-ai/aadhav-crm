@@ -814,6 +814,23 @@ const A = {
       .run(ctx.co.id, day, ...Object.values(row), activity || null, ctx.user.name, now());
     return { msg: ex ? "Entry updated" : "Entry saved" };
   },
+  // personal tracker: each staff member's own daily sheet
+  ptrackSave(ctx, d) {
+    need(!ctx.guest, "Not available", 403);
+    const day = str(d.d, 10); need(/^\d{4}-\d{2}-\d{2}$/.test(day) && !isNaN(Date.parse(day)), "Pick the date");
+    const n = (k, max) => { const v = Math.round(+d[k] || 0); need(v >= 0 && v <= max, "Check the numbers"); return v; };
+    const v = [n("leads", 100000), n("calls", 100000), n("followups", 100000), n("converted", 100000), n("regs", 100000), n("payments", 100000), n("income", 100000000), n("expense", 100000000)];
+    const activity = str(d.activity, 2000) || null;
+    db.prepare(`INSERT INTO ptrack (co,u,d,leads,calls,followups,converted,regs,payments,income,expense,activity,t) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(co,u,d) DO UPDATE SET leads=excluded.leads,calls=excluded.calls,followups=excluded.followups,converted=excluded.converted,regs=excluded.regs,payments=excluded.payments,income=excluded.income,expense=excluded.expense,activity=excluded.activity,t=excluded.t`)
+      .run(ctx.co.id, ctx.user.id, day, ...v, activity, now());
+    return { msg: "Saved", quiet: true };
+  },
+  ptrackDel(ctx, d) {
+    need(!ctx.guest, "Not available", 403);
+    need(db.prepare("DELETE FROM ptrack WHERE co=? AND u=? AND d=?").run(ctx.co.id, ctx.user.id, str(d.d, 10)).changes, "Not found", 404);
+    return { msg: "Row cleared" };
+  },
   trackDel(ctx, d) {
     role(ctx, "Admin"); const day = str(d.d, 10);
     need(db.prepare("DELETE FROM track WHERE co=? AND d=?").run(ctx.co.id, day).changes, "Not found", 404);
@@ -1015,7 +1032,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
