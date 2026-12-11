@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My Personal Tracker</title>
+<style>
+:root{--c:#13306b;--bg:#f6f4ee;--card:#fff;--line:#e3e0d8;--ink:#1f2433;--mute:#6b7280;--ok:#16a34a;--bad:#dc2626}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#fff;padding:9px 14px;min-height:40px;font-weight:600;color:var(--ink)}
+button.pri{background:var(--c);border-color:var(--c);color:#fff}
+button.on{background:var(--c);border-color:var(--c);color:#fff}
+button:disabled{opacity:.6;cursor:default}
+input,select{border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:40px;background:#fff;color:var(--ink)}
+label{display:block;font-size:13px;color:var(--mute);margin:0 0 4px}
+.mute{color:var(--mute)}.red{color:var(--bad)}
+.card{background:var(--card);border-radius:18px;box-shadow:0 4px 18px #0000000d;padding:16px 18px}
+.row{display:flex;gap:10px;align-items:center}.sp{flex:1}.wrap{flex-wrap:wrap}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+/* login */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+#login .card{width:100%;max-width:400px;padding:28px 24px}
+#login h1{margin:4px 0 2px;font-size:22px}
+.cosw{display:flex;gap:6px;background:#f1efe8;border-radius:14px;padding:4px;margin:16px 0 14px}
+.cosw button{flex:1;border:0;background:transparent;min-height:42px}
+.cosw button.on{background:#fff;color:var(--c);box-shadow:0 2px 8px #0000001a}
+#login input{width:100%;margin-bottom:12px}
+/* app */
+header{background:var(--c);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header img{width:38px;height:38px;border-radius:10px;background:#fff;object-fit:contain}
+header b{font-size:17px}header .who{font-size:13px;opacity:.85}
+header button{background:#ffffff1f;border-color:#ffffff40;color:#fff;min-height:36px}
+main{max-width:1500px;margin:0 auto;padding:18px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;min-width:100%}
+th{background:#1e3a5f;color:#fff;padding:9px;font-size:13px;font-weight:600;text-align:right;white-space:nowrap}
+th:first-child,th.l{text-align:left}
+td{border:1px solid var(--line);padding:6px 9px}
+td.in{padding:0}
+td.in input{width:100%;border:0;border-radius:0;background:transparent;text-align:right;min-height:38px;padding:8px}
+td.in input.txt{text-align:left;min-width:260px}
+td.in input:focus{outline:2px solid #2563eb;outline-offset:-2px;background:#f5f9ff}
+tfoot td{font-weight:800;background:#e8f5e9}
+.stat{flex:1;min-width:130px;padding:14px 16px}.stat div:last-child{font-size:22px;font-weight:800;margin-top:4px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2433;color:#fff;padding:11px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+@media(max-width:700px){main{padding:10px}header{padding:10px 12px}}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <div class="card">
+    <div class="row"><img id="lglogo" alt="" style="width:48px;height:48px;border-radius:12px;object-fit:contain"><div><h1>My Personal Tracker</h1><div class="mute" style="font-size:13.5px">Log in with your CRM phone / email and password</div></div></div>
+    <div class="cosw" id="cosw"></div>
+    <label for="lin">Phone or email</label><input id="lin" autocomplete="username" inputmode="email">
+    <label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
+    <div id="pinbox" hidden><label for="lpin">Company login PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="off"></div>
+    <p id="lerr" class="red" style="min-height:20px;margin:0 0 8px;font-size:14px"></p>
+    <button class="pri" id="lgo" style="width:100%;min-height:46px">Log in</button>
+  </div>
+</div>
+<div id="app" hidden>
+  <header><img id="hlogo" alt=""><div><b id="hco"></b><div class="who" id="hwho"></div></div><span class="sp"></span><button id="lout">Log out</button></header>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+const API="https://crm.aadhavconsultancy.in";// the CRM server this tracker connects to
+const $=id=>document.getElementById(id),esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=n=>(n<0?"-":"")+"₹"+Math.abs(Math.round(n||0)).toLocaleString("en-IN");
+const IST=19800000,istDay=t=>new Date(t+IST).toISOString().slice(0,10),trD=d=>{const [y,m,x]=d.split("-");return `${x}-${m}-${y}`};
+let TOK=null;try{TOK=localStorage.getItem("trkTokMe")}catch(e){}
+let ME=null,BRANDS=[],CO=null,TAB="me",TRP="";
+const F=[["leads","New leads"],["calls","Calls"],["followups","Follow-ups"],["converted","Converted"],["regs","Registrations"],["payments","Payments"],["income","Income (₹)"],["expense","Expenses (₹)"]];
+const isMoney=k=>k==="income"||k==="expense";
+const newState=mode=>({mode,from:istDay(Date.now()).slice(0,8)+"01",to:istDay(Date.now()),data:null,key:"",err:"",loading:false,tg:{},busy:{},timers:{}});
+const ST={co:newState("co"),me:newState("me")};
+const cur=()=>TAB==="me"?ST.me:ST.co;
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
+async function call(url,opt={}){const h={...(opt.headers||{})};if(TOK)h.Authorization="Bearer "+TOK;const r=await fetch(API+url,{...opt,headers:h});if(r.status===401&&!url.includes("/api/login")){logoutLocal();throw new Error("Please log in again")}return r}
+async function act(action,data){const r=await call("/api/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...data,action})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong");return j}
+function logoutLocal(){TOK=null;ME=null;try{localStorage.removeItem("trkTokMe")}catch(e){}showLogin()}
+// ---------- login ----------
+async function showLogin(){$("app").hidden=true;$("login").hidden=false;
+ if(!BRANDS.length){try{BRANDS=await (await fetch(API+"/api/brands")).json()}catch(e){BRANDS=[]}}
+ if(!CO&&BRANDS[0])CO=BRANDS[0].id;paintLogin()}
+function paintLogin(){const b=BRANDS.find(x=>x.id===CO)||{};document.documentElement.style.setProperty("--c",b.color||"#13306b");$("lglogo").src=b.logo||"";$("lglogo").hidden=!b.logo;
+ $("cosw").innerHTML=BRANDS.length>1?BRANDS.map(x=>`<button data-co="${esc(x.id)}" class="${x.id===CO?"on":""}">${esc(x.short||x.name)}</button>`).join(""):"";$("cosw").hidden=BRANDS.length<2}
+$("cosw").addEventListener("click",e=>{const b=e.target.closest("[data-co]");if(!b)return;CO=b.dataset.co;$("pinbox").hidden=true;$("lerr").textContent="";paintLogin()});
+async function doLogin(){const btn=$("lgo");$("lerr").textContent="";btn.disabled=true;
+ try{const r=await fetch(API+"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:$("lin").value.trim(),password:$("lpw").value,pin:$("lpin").value.trim(),co:CO,app:"tracker"})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(j.needPin)$("pinbox").hidden=false;if(j.wrongCo){CO=j.wrongCo;paintLogin()}throw new Error(j.error||"Could not log in")}
+  TOK=j.token;try{localStorage.setItem("trkTokMe",TOK)}catch(e){}$("lpw").value="";$("lpin").value="";await start()}
+ catch(e){$("lerr").textContent=e.message}btn.disabled=false}
+$("lgo").addEventListener("click",doLogin);
+["lin","lpw","lpin"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()}));
+$("lout").addEventListener("click",async()=>{try{await call("/api/tracker/logout",{method:"POST"})}catch(e){}logoutLocal()});
+// ---------- app ----------
+async function start(){if(!TOK)return showLogin();
+ try{const r=await call("/api/me");if(!r.ok)throw new Error();ME=await r.json()}catch(e){return showLogin()}
+ document.documentElement.style.setProperty("--c",ME.co.color||"#13306b");$("hlogo").src=ME.co.logo||"";$("hco").textContent=ME.co.name+" · My Personal Tracker";$("hwho").textContent=ME.name+" · "+ME.role;
+ document.title=ME.name+" – Personal Tracker";
+ TAB="me";$("login").hidden=true;$("app").hidden=false;render();load(true)}
+const isMgr=()=>ME&&["Admin","Sales Manager"].includes(ME.role),isAdm=()=>ME&&ME.role==="Admin";
+function load(force){const S=cur(),k=S.from+"|"+S.to;if(S.loading||(!force&&S.key===k&&S.data))return;S.loading=true;S.err="";
+ call(`/api/report?mode=${S.mode}&from=${S.from}&to=${S.to}`).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||"Could not load");S.data=j;S.key=k})).catch(e=>{S.err=e.message}).finally(()=>{S.loading=false;render()})}
+function quick(k){const today=istDay(Date.now()),back=n=>istDay(Date.now()-n*86400e3),d=new Date(Date.now()+IST),y=d.getUTCFullYear(),m=d.getUTCMonth();
+ if(k==="today")return [today,today];if(k==="yday")return [back(1),back(1)];if(k==="7")return [back(6),today];if(k==="30")return [back(29),today];
+ if(k==="month")return [today.slice(0,8)+"01",today];if(k==="lmonth"){const s=new Date(Date.UTC(y,m-1,1)).toISOString().slice(0,10),e=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);return [s,e]}return [today,today]}
+function days(S){const out=[];let t=Date.parse(S.from+"T12:00:00Z");const end=Date.parse(S.to+"T12:00:00Z");while(t<=end&&out.length<92){out.push(new Date(t).toISOString().slice(0,10));t+=86400e3}return out}
+function rowOf(S,d){const r=(S.data&&S.data.rows.find(x=>x.date===d))||{},g=S.tg[d]||{},o={date:d,activity:g.activity!=null?g.activity:(r.activity||""),saved:!!r.date};F.forEach(([k])=>o[k]=g[k]!=null?(+g[k]||0):(r[k]||0));o.profit=o.income-o.expense;return o}
+function render(){if(!ME)return;const S=cur(),today=istDay(Date.now());
+ const tabs=[["me","My sheet"]];
+ const head=`<div class="tabs" style="margin-bottom:14px">${tabs.map(([k,t])=>`<button data-tab="${k}" class="${k===TAB?"on":""}">${t}</button>`).join("")}</div>
+ <div class="card" style="margin-bottom:14px"><div class="row wrap" style="align-items:flex-end"><div><label for="df">From</label><input id="df" type="date" value="${S.from}" max="${today}"></div><div><label for="dt">To</label><input id="dt" type="date" value="${S.to}" max="${today}"></div>
+ <button class="pri" data-go>Search</button><span class="sp"></span><button data-xl>⬇ Download Excel${TAB==="team"||TAB==="compare"?" (all sheets)":""}</button></div>
+ <div class="tabs" style="margin-top:10px">${[["today","Today"],["yday","Yesterday"],["7","Last 7 days"],["30","Last 30 days"],["month","This month"],["lmonth","Last month"]].map(([k,t])=>{const [f,to]=quick(k);return `<button data-q="${k}" class="${f===S.from&&to===S.to?"on":""}">${t}</button>`}).join("")}</div></div>`;
+ let body="";
+ if(!S.data)body=`<div class="card"><p class="mute">${S.err?`<span class="red">${esc(S.err)}</span>`:"Loading…"}</p></div>`;
+ else if(TAB==="co"||TAB==="me")body=grid(S);
+ else if(TAB==="team")body=team(S.data);
+ else body=compare(S.data);
+ const hint=TAB==="me"?"Your own daily sheet – only you and your admin can see it.":TAB==="co"?"The company's daily sheet.":TAB==="team"?"Everyone's own sheets.":"Company sheet compared with the total of everyone's own sheets.";
+ const a=document.activeElement,keep=a&&a.dataset&&a.dataset.g?[a.dataset.g,a.dataset.k]:null;
+ $("main").innerHTML=`<p class="mute" style="margin:0 0 10px">${hint}${S.loading&&S.data?" · updating…":""}</p>${head}${body}`;
+ if(keep){const n=document.querySelector(`[data-g="${keep[0]}"][data-k="${keep[1]}"]`);if(n)n.focus()}}
+function cell(d,k,v){return `<td class="in"><input data-g="${d}" data-k="${k}" ${k==="activity"?'class="txt"':'inputmode="numeric" placeholder="0"'} value="${esc(v===0?"":v)}" aria-label="${k} ${d}" style="${k==="activity"?"":isMoney(k)?"width:100px":"width:72px"}"></td>`}
+function grid(S){const rows=days(S).map(d=>rowOf(S,d)),canClear=TAB==="me"||isAdm();
+ return `<div class="card" style="padding:12px"><p class="mute" style="margin:0 0 8px;font-size:13.5px">Type straight into the cells like Excel – each row saves by itself. Enter / ↑ ↓ moves between days.</p><div class="scroll"><table><thead><tr><th>Date</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th class="l">Daily activities</th><th></th></tr></thead><tbody>
+ ${rows.map(r=>`<tr><td style="white-space:nowrap;font-weight:700">${trD(r.date)}<div class="mute" style="font-size:11px;font-weight:400">${new Date(r.date+"T12:00:00Z").toLocaleDateString("en-IN",{weekday:"short"})}</div></td>${F.map(([k])=>cell(r.date,k,r[k])).join("")}
+ <td data-pf="${r.date}" style="text-align:right;font-weight:700;color:${r.profit>=0?"var(--ok)":"var(--bad)"}">${r.income||r.expense?inr(r.profit):""}</td>${cell(r.date,"activity",r.activity)}
+ <td data-st="${r.date}" class="mute" style="white-space:nowrap;font-size:12px">${r.saved?"✓ saved":""}${r.saved&&canClear?` <button data-clr="${r.date}" title="Clear row" style="min-height:30px;padding:0 8px">🗑</button>`:""}</td></tr>`).join("")}
+ </tbody><tfoot><tr id="tot">${totals(rows)}</tr></tfoot></table></div></div>`}
+function totals(rows){const T={};F.forEach(([k])=>T[k]=rows.reduce((a,r)=>a+(+r[k]||0),0));const p=T.income-T.expense;
+ return `<td>TOTAL</td>${F.map(([k])=>`<td style="text-align:right">${isMoney(k)?inr(T[k]):T[k]}</td>`).join("")}<td style="text-align:right;color:${p>=0?"var(--ok)":"var(--bad)"}">${inr(p)}</td><td></td><td></td>`}
+function team(R){const people=R.team||[];if(!TRP||!people.find(u=>u.id===TRP))TRP=(people.find(u=>u.rows.length)||people[0]||{}).id||"";const u=people.find(x=>x.id===TRP),n=(k,v)=>isMoney(k)?inr(v):v;
+ return `<div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 10px;font-size:18px">Team totals</h2><div class="scroll"><table><thead><tr><th>Person</th><th>Days filled</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th></th></tr></thead><tbody>
+ ${people.map(p=>`<tr style="${p.id===TRP?"background:#eef4ff":""}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:12px">${esc(p.role)}</div></td><td style="text-align:right">${p.rows.length}</td>${F.map(([k])=>`<td style="text-align:right">${n(k,p.totals[k])}</td>`).join("")}<td style="text-align:right;font-weight:700;color:${p.totals.profit>=0?"var(--ok)":"var(--bad)"}">${inr(p.totals.profit)}</td><td><button data-p="${esc(p.id)}">View sheet</button></td></tr>`).join("")||`<tr><td colspan="12" class="mute">No team members yet</td></tr>`}</tbody></table></div></div>
+ ${u?`<div class="card"><h2 style="margin:0 0 10px;font-size:18px">${esc(u.name)}'s sheet</h2>${u.rows.length?`<div class="scroll"><table><thead><tr><th>Date</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th class="l">Daily activities</th></tr></thead><tbody>${u.rows.map(r=>`<tr><td style="font-weight:700">${trD(r.date)}</td>${F.map(([k])=>`<td style="text-align:right">${n(k,r[k])}</td>`).join("")}<td style="text-align:right;font-weight:700;color:${r.profit>=0?"var(--ok)":"var(--bad)"}">${inr(r.profit)}</td><td style="white-space:pre-wrap;font-size:13px">${esc(r.activity)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="mute">${esc(u.name)} hasn't filled any day in these dates.</p>`}</div>`:""}`}
+function compare(R){let ok=0,bad=0,miss=0;const n=(k,v)=>isMoney(k)?inr(v):v;
+ const rows=(R.compare||[]).map(d=>`<tr><td style="font-weight:700;white-space:nowrap">${trD(d.date)}<div class="mute" style="font-size:11px;font-weight:400">${d.people} own sheet${d.people===1?"":"s"}</div></td>${F.map(([k])=>{const t=d.team[k];if(!d.company){miss++;return `<td style="text-align:right;color:var(--mute)">– / ${n(k,t)}</td>`}const c=d.company[k],eq=c===t;eq?ok++:bad++;
+  return `<td style="text-align:right;background:${eq?"#ecfdf3":"#fef2f2"};color:${eq?"#166534":"#b91c1c"};font-weight:${eq?500:700}">${n(k,c)} / ${n(k,t)}${eq?"":`<div style="font-size:11px">${c>t?"+":""}${n(k,c-t)}</div>`}</td>`}).join("")}</tr>`).join("");
+ return `<div class="row wrap" style="margin-bottom:14px"><div class="card stat"><div class="mute">Match</div><div style="color:var(--ok)">${ok}</div></div><div class="card stat"><div class="mute">Different – check</div><div style="color:var(--bad)">${bad}</div></div><div class="card stat"><div class="mute">No company entry</div><div style="color:var(--mute)">${miss}</div></div></div>
+ <div class="card"><p class="mute" style="margin:0 0 10px;font-size:13.5px">Each cell is <b>company sheet / total of everyone's own sheet</b> for that day. Green = same, red = different (small number = gap).</p><div class="scroll"><table><thead><tr><th>Date</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${rows||`<tr><td colspan="9" class="mute">Nothing filled in these dates yet</td></tr>`}</tbody></table></div></div>`}
+// ---------- typing and saving ----------
+function refresh(S,d){const r=rowOf(S,d),pf=document.querySelector(`[data-pf="${d}"]`);if(pf){pf.textContent=r.income||r.expense?inr(r.profit):"";pf.style.color=r.profit>=0?"var(--ok)":"var(--bad)"}const t=$("tot");if(t)t.innerHTML=totals(days(S).map(x=>rowOf(S,x)))}
+async function save(S,d){if(S.busy[d]){S.busy[d]=2;return}S.busy[d]=1;const sent={...(S.tg[d]||{})},r=rowOf(S,d),st=()=>document.querySelector(`[data-st="${d}"]`);if(st())st().textContent="saving…";
+ const data={d,activity:r.activity};F.forEach(([k])=>data[k]=r[k]);let ok=false;
+ try{await act(S.mode==="me"?"ptrackSave":"trackSave",data);ok=true}catch(e){if(st())st().innerHTML=`<span class="red">${esc(e.message)}</span>`}
+ if(ok){const R=S.data;if(R){const i=R.rows.findIndex(x=>x.date===d),row={...r};if(i<0)R.rows.push(row);else R.rows[i]=row;R.rows.sort((a,b)=>a.date<b.date?-1:1)}
+  const g=S.tg[d]||{};for(const k in sent)if(g[k]===sent[k])delete g[k];if(!Object.keys(g).length)delete S.tg[d];if(st()&&!S.tg[d])st().textContent="✓ saved"}
+ const again=S.busy[d]===2||(ok&&S.tg[d]);S.busy[d]=0;if(again)save(S,d)}
+document.addEventListener("input",e=>{const x=e.target.closest("[data-g]");if(!x)return;const S=cur(),d=x.dataset.g,k=x.dataset.k;if(k!=="activity")x.value=x.value.replace(/\D/g,"");
+ S.tg[d]=S.tg[d]||{};S.tg[d][k]=x.value;refresh(S,d);const st=document.querySelector(`[data-st="${d}"]`);if(st)st.textContent="…";clearTimeout(S.timers[d]);S.timers[d]=setTimeout(()=>save(S,d),1200)});
+document.addEventListener("change",e=>{const x=e.target.closest("[data-g]");if(!x)return;const S=cur(),d=x.dataset.g;if(S.tg[d]){clearTimeout(S.timers[d]);save(S,d)}});
+document.addEventListener("keydown",e=>{const x=e.target.closest("[data-g]");if(!x||!["Enter","ArrowDown","ArrowUp"].includes(e.key))return;const tr=x.closest("tr"),col=[...tr.querySelectorAll("[data-g]")].indexOf(x),nx=e.key==="ArrowUp"?tr.previousElementSibling:tr.nextElementSibling;
+ if(nx){const n=nx.querySelectorAll("[data-g]")[col];if(n){e.preventDefault();n.focus()}}});
+document.addEventListener("focusin",e=>{const x=e.target.closest("[data-g]");if(x)try{x.select()}catch(z){}});
+document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b||!ME)return;const S=cur();
+ if(b.dataset.tab){TAB=b.dataset.tab;const T=cur();if(TAB==="team"||TAB==="compare"||TAB==="co"){}render();load();return}
+ if(b.dataset.q!=null){[S.from,S.to]=quick(b.dataset.q);S.data=null;render();load(true);return}
+ if(b.hasAttribute("data-go")){const f=$("df").value,t=$("dt").value;if(!f||!t)return toast("Pick both dates");[S.from,S.to]=f<=t?[f,t]:[t,f];S.data=null;render();load(true);return}
+ if(b.dataset.p){TRP=b.dataset.p;render();return}
+ if(b.dataset.clr){if(!confirm("Clear the row for "+trD(b.dataset.clr)+"?"))return;try{await act(S.mode==="me"?"ptrackDel":"trackDel",{d:b.dataset.clr});delete S.tg[b.dataset.clr];toast("Row cleared");load(true)}catch(x){toast(x.message)}return}
+ if(b.hasAttribute("data-xl")){b.disabled=true;const old=b.textContent;b.textContent="Preparing…";
+  try{const r=await call(`/api/report.xlsx?mode=${S.mode}&from=${S.from}&to=${S.to}`);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Could not make the file");
+   const blob=await r.blob(),cd=r.headers.get("Content-Disposition")||"",name=(cd.match(/filename="([^"]+)"/)||[])[1]||(ME.name.replace(/[^A-Za-z0-9]+/g,"-")+"-my-tracker-"+S.from+"-to-"+S.to+".xlsx"),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast("Excel downloaded")}
+  catch(x){toast(x.message)}b.disabled=false;b.textContent=old}});
+// team and compare share the company dates
+const _cur=cur;
+start();
+</script>
+</body>
+</html>
