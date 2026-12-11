@@ -95,6 +95,8 @@ app.post("/api/login", (req, res) => {
   tries.delete(req.ip + "|" + login);
   const token = crypto.randomBytes(32).toString("hex");
   db.prepare("INSERT INTO sessions (token,uid,co,created,last) VALUES (?,?,?,?,?)").run(token, u.id, u.co, Date.now(), Date.now());
+  // The separate Tracker page logs in on its own: no attendance login, no "online" status, no CRM cookie
+  if (req.body.app === "tracker") return res.json({ ok: true, token });
   db.prepare("INSERT INTO events (co,u,type,t) VALUES (?,?,?,?)").run(u.co, u.id, "login", Date.now());
   db.prepare("UPDATE users SET status='online', last_seen=? WHERE id=?").run(Date.now(), u.id);
   setCookie(req, res, token, SESSION_DAYS * 86400);
@@ -173,6 +175,17 @@ app.post("/api/fork", (req, res) => {
   const token = crypto.randomBytes(24).toString("hex");
   db.prepare("INSERT INTO sessions (token,uid,co,guest,created,last) VALUES (?,?,?,?,?,?)").run(token, s.uid, s.co, s.guest, Date.now(), Date.now());
   res.json({ ok: true, token });
+});
+
+// ---------- separate Tracker page (/tracker) ----------
+app.get("/tracker", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "tracker.html")));
+app.get("/api/me", auth, (req, res) => {
+  const { brandOf } = require("./state"); const b = brandOf(req.ctx.co);
+  res.set("Cache-Control", "no-store").json({ name: req.ctx.user.name, role: req.ctx.role, id: req.ctx.user.id, co: { id: req.ctx.co.id, name: b.name, logo: b.logo, color: b.color, main: b.main } });
+});
+app.post("/api/tracker/logout", (req, res) => {
+  const a = req.get("authorization") || ""; if (a.startsWith("Bearer ")) db.prepare("DELETE FROM sessions WHERE token=?").run(a.slice(7));
+  res.json({ ok: true });
 });
 
 app.post("/api/logout", (req, res) => {
