@@ -178,6 +178,8 @@ app.post("/api/fork", (req, res) => {
 });
 
 // ---------- separate Tracker page (/tracker) ----------
+for (const [url, file] of [["/tracker/aadhav", "Aadhav_Tracker.html"], ["/tracker/crescora", "Crescora_Tracker.html"], ["/tracker/personal", "Personal_Tracker.html"]])
+  app.get(url, (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "tracker-files", file)));
 app.get("/tracker", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "tracker.html")));
 app.get("/api/me", auth, (req, res) => {
   const { brandOf } = require("./state"); const b = brandOf(req.ctx.co);

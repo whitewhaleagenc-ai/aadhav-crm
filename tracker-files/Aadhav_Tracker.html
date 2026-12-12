@@ -69,7 +69,7 @@ tfoot td{font-weight:800;background:#e8f5e9}
 <div id="toast" role="status"></div>
 <script>
 "use strict";
-const API="https://crm.aadhavconsultancy.in";// the CRM server this tracker connects to
+const API=/^https?:$/.test(location.protocol)&&/aadhavconsultancy\.in$|localhost/.test(location.hostname)?"":"https://crm.aadhavconsultancy.in";// the CRM server this tracker connects to
 const FIX="main";
 const $=id=>document.getElementById(id),esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const inr=n=>(n<0?"-":"")+"₹"+Math.abs(Math.round(n||0)).toLocaleString("en-IN");
