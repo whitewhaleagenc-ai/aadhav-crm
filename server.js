@@ -46,10 +46,20 @@ function getSession(req) {
   if (Date.now() - s.last > 60000) db.prepare("UPDATE sessions SET last=? WHERE token=?").run(Date.now(), token);
   return s;
 }
+// Sessions opened from a secret tracker link can only use the tracker – never the CRM
+const TRACKER_ACTS = { me: ["ptrackSave", "ptrackDel"], co: ["ptrackSave", "ptrackDel", "trackSave", "trackDel", "tlinkList", "tlinkReset"] };
+function scopeOk(req, scope) {
+  const kind = scope === "tracker-co" ? "co" : "me", p = req.path;
+  if (p === "/api/me" || p === "/api/tracker/logout") return true;
+  if (p === "/api/report" || p === "/api/report.xlsx") return kind === "co" || req.query.mode === "me";
+  if (p === "/api/act") return TRACKER_ACTS[kind].includes((req.body || {}).action);
+  return false;
+}
 function auth(req, res, next) {
   const sess = getSession(req);
   const ctx = sess && context(sess);
   if (!ctx) return res.status(401).json({ error: "Please log in" });
+  if (sess.scope && !scopeOk(req, sess.scope)) return res.status(403).json({ error: "This link only opens the tracker" });
   req.sess = sess; req.ctx = ctx; next();
 }
 const setCookie = (req, res, token, maxAge) => res.append("Set-Cookie",
@@ -180,6 +190,30 @@ app.post("/api/fork", (req, res) => {
 // ---------- separate Tracker page (/tracker) ----------
 for (const [url, file] of [["/tracker/aadhav", "Aadhav_Tracker.html"], ["/tracker/crescora", "Crescora_Tracker.html"], ["/tracker/personal", "Personal_Tracker.html"]])
   app.get(url, (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "tracker-files", file)));
+// Secret tracker links: open straight away, no password. Each link is for one person and one tracker.
+const TL_FILES = { co: null, me: "Personal_Tracker.html" };
+app.get("/t/:key", (req, res) => {
+  const l = /^[a-f0-9]{32}$/.test(req.params.key) ? db.prepare("SELECT * FROM tlinks WHERE key=?").get(req.params.key) : null;
+  const u = l && db.prepare("SELECT * FROM users WHERE id=? AND active=1").get(l.u);
+  if (!l || !u) return res.status(404).send('<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;padding:40px;text-align:center"><h2>Link not valid</h2><p>Ask your admin for a new tracker link.</p></body>');
+  const c = db.prepare("SELECT is_main FROM companies WHERE id=?").get(l.co);
+  const file = l.kind === "me" ? "Personal_Tracker.html" : c && c.is_main ? "Aadhav_Tracker.html" : "Crescora_Tracker.html";
+  let html = fs.readFileSync(path.join(__dirname, "tracker-files", file), "utf8");
+  html = html.replace('"use strict";', `"use strict";\nwindow.TKEY=${JSON.stringify(l.key)};`);
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" }).send(html);
+});
+app.post("/api/tracker/key", (req, res) => {
+  const key = String((req.body || {}).key || "");
+  if (tooMany(req.ip + "|tkey")) return res.status(429).json({ error: "Too many tries. Wait 15 minutes." });
+  const l = /^[a-f0-9]{32}$/.test(key) ? db.prepare("SELECT * FROM tlinks WHERE key=?").get(key) : null;
+  const u = l && db.prepare("SELECT * FROM users WHERE id=? AND active=1").get(l.u);
+  if (!l || !u) return res.status(401).json({ error: "Link not valid – ask your admin for a new one" });
+  tries.delete(req.ip + "|tkey");
+  const token = crypto.randomBytes(32).toString("hex");
+  db.prepare("INSERT INTO sessions (token,uid,co,created,last,scope) VALUES (?,?,?,?,?,?)").run(token, u.id, l.co, Date.now(), Date.now(), l.kind === "co" ? "tracker-co" : "tracker-me");
+  res.json({ ok: true, token, kind: l.kind });
+});
+
 app.get("/tracker", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "public", "tracker.html")));
 app.get("/api/me", auth, (req, res) => {
   const { brandOf } = require("./state"); const b = brandOf(req.ctx.co);
@@ -226,7 +260,7 @@ app.post("/api/act", auth, (req, res) => {
   try {
     const out = db.transaction(() => run(String(type || ""), req.ctx, data, req.sess))() || {};
     const sess = db.prepare("SELECT * FROM sessions WHERE token=?").get(req.sess.token);
-    res.json({ ok: true, ...out, state: out.quiet ? undefined : buildState(sess) });
+    res.json({ ok: true, ...out, state: out.quiet || sess.scope ? undefined : buildState(sess) });
   } catch (e) {
     if (e instanceof Fail) return res.status(e.code).json({ error: e.message });
     console.error(e); res.status(500).json({ error: "Something went wrong. Please try again." });

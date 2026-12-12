@@ -826,6 +826,23 @@ const A = {
       .run(ctx.co.id, ctx.user.id, day, ...v, activity, now());
     return { msg: "Saved", quiet: true };
   },
+  // secret tracker links (no password): admin sees and resets them
+  tlinkList(ctx) {
+    role(ctx, "Admin");
+    const users = db.prepare("SELECT id,name,role FROM users WHERE co=? AND active=1 ORDER BY role='Admin' DESC, name").all(ctx.co.id);
+    const get = (u, kind) => { let l = db.prepare("SELECT key FROM tlinks WHERE co=? AND u=? AND kind=?").get(ctx.co.id, u, kind);
+      if (!l) { l = { key: require("crypto").randomBytes(16).toString("hex") }; db.prepare("INSERT INTO tlinks (key,co,u,kind,created) VALUES (?,?,?,?,?)").run(l.key, ctx.co.id, u, kind, now()); } return l.key; };
+    const out = [{ name: "Company tracker", role: "Admin", u: ctx.user.id, kind: "co", key: get(ctx.user.id, "co") }];
+    users.forEach(u => out.push({ name: u.name, role: u.role, u: u.id, kind: "me", key: get(u.id, "me") }));
+    return { msg: "Links ready", quiet: true, links: out };
+  },
+  tlinkReset(ctx, d) {
+    role(ctx, "Admin");
+    const kind = d.kind === "co" ? "co" : "me", u = db.prepare("SELECT id FROM users WHERE id=? AND co=?").get(str(d.u, 40), ctx.co.id); need(u, "Not found", 404);
+    db.prepare("DELETE FROM tlinks WHERE co=? AND u=? AND kind=?").run(ctx.co.id, u.id, kind);
+    db.prepare("DELETE FROM sessions WHERE uid=? AND scope=?").run(u.id, kind === "co" ? "tracker-co" : "tracker-me");
+    return { msg: "Old link stopped – new link made", quiet: true };
+  },
   ptrackDel(ctx, d) {
     need(!ctx.guest, "Not available", 403);
     need(db.prepare("DELETE FROM ptrack WHERE co=? AND u=? AND d=?").run(ctx.co.id, ctx.user.id, str(d.d, 10)).changes, "Not found", 404);
@@ -1032,7 +1049,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

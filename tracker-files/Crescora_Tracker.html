@@ -82,7 +82,7 @@ const newState=mode=>({mode,from:istDay(Date.now()).slice(0,8)+"01",to:istDay(Da
 const ST={co:newState("co"),me:newState("me")};
 const cur=()=>TAB==="me"?ST.me:ST.co;
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
-async function call(url,opt={}){const h={...(opt.headers||{})};if(TOK)h.Authorization="Bearer "+TOK;const r=await fetch(API+url,{...opt,headers:h});if(r.status===401&&!url.includes("/api/login")){logoutLocal();throw new Error("Please log in again")}return r}
+async function call(url,opt={}){const h={...(opt.headers||{})};if(TOK)h.Authorization="Bearer "+TOK;const r=await fetch(API+url,{...opt,headers:h});if(r.status===401&&!url.includes("/api/login")){if(window.TKEY){try{localStorage.removeItem("trkKey_"+window.TKEY)}catch(e){}TOK=null;location.reload();throw new Error("Reconnecting…")}logoutLocal();throw new Error("Please log in again")}return r}
 async function act(action,data){const r=await call("/api/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...data,action})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong");return j}
 function logoutLocal(){TOK=null;ME=null;try{localStorage.removeItem("trkTok_"+FIX)}catch(e){}showLogin()}
 // ---------- login ----------
@@ -102,7 +102,13 @@ $("lgo").addEventListener("click",doLogin);
 ["lin","lpw","lpin"].forEach(id=>$(id).addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()}));
 $("lout").addEventListener("click",async()=>{try{await call("/api/tracker/logout",{method:"POST"})}catch(e){}logoutLocal()});
 // ---------- app ----------
-async function start(){if(!TOK)return showLogin();
+async function start(){
+ if(window.TKEY){const kk="trkKey_"+window.TKEY;try{TOK=localStorage.getItem(kk)}catch(e){}
+  if(TOK){try{const r=await call("/api/me");if(!r.ok)TOK=null}catch(e){TOK=null}}
+  if(!TOK){try{const r=await fetch((typeof API==="string"?API:"")+"/api/tracker/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:window.TKEY})});const j=await r.json();if(!r.ok)throw new Error(j.error);TOK=j.token;try{localStorage.setItem(kk,TOK)}catch(e){}}
+   catch(e){document.body.innerHTML=`<div style="font-family:system-ui;padding:40px;text-align:center"><h2>Link not valid</h2><p>${esc(e.message||"Ask your admin for a new tracker link.")}</p></div>`;return}}
+  $("lout").hidden=true}
+ if(!TOK)return showLogin();
  try{const r=await call("/api/me");if(!r.ok)throw new Error();ME=await r.json()}catch(e){return showLogin()}
  document.documentElement.style.setProperty("--c",ME.co.color||"#13306b");$("hlogo").src=ME.co.logo||"";$("hco").textContent=ME.co.name+" · Daily Tracker";$("hwho").textContent=ME.name+" · "+ME.role;
  document.title=ME.co.name+" – Daily Tracker";
@@ -139,10 +145,16 @@ function grid(S){const rows=days(S).map(d=>rowOf(S,d)),canClear=TAB==="me"||isAd
  </tbody><tfoot><tr id="tot">${totals(rows)}</tr></tfoot></table></div></div>`}
 function totals(rows){const T={};F.forEach(([k])=>T[k]=rows.reduce((a,r)=>a+(+r[k]||0),0));const p=T.income-T.expense;
  return `<td>TOTAL</td>${F.map(([k])=>`<td style="text-align:right">${isMoney(k)?inr(T[k]):T[k]}</td>`).join("")}<td style="text-align:right;color:${p>=0?"var(--ok)":"var(--bad)"}">${inr(p)}</td><td></td><td></td>`}
+let LINKS=null;
+async function loadLinks(){try{const j=await act("tlinkList",{});LINKS=j.links;render()}catch(e){toast(e.message)}}
+function linksCard(){if(!isAdm())return "";if(!LINKS){loadLinks();return `<div class="card" style="margin-top:14px"><p class="mute">Loading links…</p></div>`}
+ const base=location.origin.startsWith("http")&&/aadhavconsultancy|localhost/.test(location.hostname)?location.origin:"https://crm.aadhavconsultancy.in";
+ return `<div class="card" style="margin-top:14px"><h2 style="margin:0 0 4px;font-size:18px">Direct links (no password)</h2><p class="mute" style="margin:0 0 10px;font-size:13.5px">Send each person their own link – it opens their tracker straight away. Anyone with a link can open it, so share it only with that person. Use <b>New link</b> if a link was shared by mistake.</p>
+ <div class="scroll"><table><thead><tr><th>For</th><th class="l">Link</th><th></th></tr></thead><tbody>${LINKS.map(l=>{const u=base+"/t/"+l.key;return `<tr><td><b>${esc(l.name)}</b><div class="mute" style="font-size:12px">${l.kind==="co"?"Company tracker (admin)":"Personal tracker · "+esc(l.role)}</div></td><td style="font-family:monospace;font-size:12.5px;word-break:break-all">${esc(u)}</td><td style="white-space:nowrap"><button data-cp="${esc(u)}">Copy</button> <button data-rl="${esc(l.u)}" data-rk="${l.kind}">New link</button></td></tr>`}).join("")}</tbody></table></div></div>`}
 function team(R){const people=R.team||[];if(!TRP||!people.find(u=>u.id===TRP))TRP=(people.find(u=>u.rows.length)||people[0]||{}).id||"";const u=people.find(x=>x.id===TRP),n=(k,v)=>isMoney(k)?inr(v):v;
  return `<div class="card" style="margin-bottom:14px"><h2 style="margin:0 0 10px;font-size:18px">Team totals</h2><div class="scroll"><table><thead><tr><th>Person</th><th>Days filled</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th></th></tr></thead><tbody>
  ${people.map(p=>`<tr style="${p.id===TRP?"background:#eef4ff":""}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:12px">${esc(p.role)}</div></td><td style="text-align:right">${p.rows.length}</td>${F.map(([k])=>`<td style="text-align:right">${n(k,p.totals[k])}</td>`).join("")}<td style="text-align:right;font-weight:700;color:${p.totals.profit>=0?"var(--ok)":"var(--bad)"}">${inr(p.totals.profit)}</td><td><button data-p="${esc(p.id)}">View sheet</button></td></tr>`).join("")||`<tr><td colspan="12" class="mute">No team members yet</td></tr>`}</tbody></table></div></div>
- ${u?`<div class="card"><h2 style="margin:0 0 10px;font-size:18px">${esc(u.name)}'s sheet</h2>${u.rows.length?`<div class="scroll"><table><thead><tr><th>Date</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th class="l">Daily activities</th></tr></thead><tbody>${u.rows.map(r=>`<tr><td style="font-weight:700">${trD(r.date)}</td>${F.map(([k])=>`<td style="text-align:right">${n(k,r[k])}</td>`).join("")}<td style="text-align:right;font-weight:700;color:${r.profit>=0?"var(--ok)":"var(--bad)"}">${inr(r.profit)}</td><td style="white-space:pre-wrap;font-size:13px">${esc(r.activity)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="mute">${esc(u.name)} hasn't filled any day in these dates.</p>`}</div>`:""}`}
+ ${linksCard()}${u?`<div class="card" style="margin-top:14px"><h2 style="margin:0 0 10px;font-size:18px">${esc(u.name)}'s sheet</h2>${u.rows.length?`<div class="scroll"><table><thead><tr><th>Date</th>${F.map(([,t])=>`<th>${t}</th>`).join("")}<th>Profit</th><th class="l">Daily activities</th></tr></thead><tbody>${u.rows.map(r=>`<tr><td style="font-weight:700">${trD(r.date)}</td>${F.map(([k])=>`<td style="text-align:right">${n(k,r[k])}</td>`).join("")}<td style="text-align:right;font-weight:700;color:${r.profit>=0?"var(--ok)":"var(--bad)"}">${inr(r.profit)}</td><td style="white-space:pre-wrap;font-size:13px">${esc(r.activity)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="mute">${esc(u.name)} hasn't filled any day in these dates.</p>`}</div>`:""}`}
 function compare(R){let ok=0,bad=0,miss=0;const n=(k,v)=>isMoney(k)?inr(v):v;
  const rows=(R.compare||[]).map(d=>`<tr><td style="font-weight:700;white-space:nowrap">${trD(d.date)}<div class="mute" style="font-size:11px;font-weight:400">${d.people} own sheet${d.people===1?"":"s"}</div></td>${F.map(([k])=>{const t=d.team[k];if(!d.company){miss++;return `<td style="text-align:right;color:var(--mute)">– / ${n(k,t)}</td>`}const c=d.company[k],eq=c===t;eq?ok++:bad++;
   return `<td style="text-align:right;background:${eq?"#ecfdf3":"#fef2f2"};color:${eq?"#166534":"#b91c1c"};font-weight:${eq?500:700}">${n(k,c)} / ${n(k,t)}${eq?"":`<div style="font-size:11px">${c>t?"+":""}${n(k,c-t)}</div>`}</td>`}).join("")}</tr>`).join("");
@@ -167,6 +179,8 @@ document.addEventListener("click",async e=>{const b=e.target.closest("button");i
  if(b.dataset.q!=null){[S.from,S.to]=quick(b.dataset.q);S.data=null;render();load(true);return}
  if(b.hasAttribute("data-go")){const f=$("df").value,t=$("dt").value;if(!f||!t)return toast("Pick both dates");[S.from,S.to]=f<=t?[f,t]:[t,f];S.data=null;render();load(true);return}
  if(b.dataset.p){TRP=b.dataset.p;render();return}
+ if(b.dataset.cp){try{await navigator.clipboard.writeText(b.dataset.cp);toast("Link copied")}catch(x){prompt("Copy this link",b.dataset.cp)}return}
+ if(b.dataset.rl){if(!confirm("Stop the old link and make a new one?"))return;try{await act("tlinkReset",{u:b.dataset.rl,kind:b.dataset.rk});LINKS=null;toast("New link made");render()}catch(x){toast(x.message)}return}
  if(b.dataset.clr){if(!confirm("Clear the row for "+trD(b.dataset.clr)+"?"))return;try{await act(S.mode==="me"?"ptrackDel":"trackDel",{d:b.dataset.clr});delete S.tg[b.dataset.clr];toast("Row cleared");load(true)}catch(x){toast(x.message)}return}
  if(b.hasAttribute("data-xl")){b.disabled=true;const old=b.textContent;b.textContent="Preparing…";
   try{const r=await call(`/api/report.xlsx?mode=${S.mode}&from=${S.from}&to=${S.to}`);if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Could not make the file");

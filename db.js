@@ -113,6 +113,9 @@ CREATE TABLE IF NOT EXISTS finds (
   run_id TEXT, ds_id TEXT, query TEXT, loc TEXT, maxn INTEGER, nosite INTEGER, status TEXT, count INTEGER, added INTEGER, items TEXT, err TEXT,
   by_u TEXT, by_name TEXT, t INTEGER, done_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS tlinks (
+  key TEXT PRIMARY KEY, co TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE, u TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER
+);
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY, uid TEXT NOT NULL, co TEXT, guest TEXT, created INTEGER, last INTEGER
 );
@@ -131,7 +134,7 @@ const DEFAULT_SETTINGS = {
 };
 
 // Small column additions for older databases
-for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
+for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT", "ALTER TABLE sessions ADD COLUMN scope TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
 
 const ph10 = p => String(p || "").replace(/\D/g, "").slice(-10);
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
