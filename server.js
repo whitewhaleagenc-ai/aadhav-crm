@@ -342,6 +342,32 @@ app.post("/api/calls/:id/recording", auth, (req, res, next) => {
     });
   });
 });
+// Add one or more recordings to a lead (each becomes its own call entry with its date and time)
+app.post("/api/leads/:id/recordings", auth, (req, res) => {
+  const ctx = req.ctx, l = db.prepare("SELECT * FROM leads WHERE id=? AND co=?").get(String(req.params.id), ctx.co.id);
+  if (!l || ctx.guest || (ctx.role === "Sales Worker" && l.assigned !== ctx.user.id) || (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id)) return res.status(404).json({ error: "Lead not found" });
+  req.params.id = l.id;
+  upload.array("files", 10)(req, res, async err => {
+    if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "A file is larger than 60 MB" : err.code === "LIMIT_UNEXPECTED_FILE" ? "Up to 10 files at a time" : "Upload failed" });
+    const files = req.files || []; if (!files.length) return res.status(400).json({ error: "Choose one or more audio files" });
+    let t = +(req.body || {}).t || Date.now(); if (t > Date.now() + 5 * 60000 || t < Date.now() - 400 * 86400e3) t = Date.now();
+    const worker = ctx.role === "Sales Worker" ? ctx.user.id : (l.assigned || ctx.user.id);
+    let n = 0;
+    try {
+      for (const [i, f] of files.entries()) {
+        const name = await storage.keep(f.path, ctx.co.id, f.mimetype);
+        const id = "C" + Date.now().toString(36).toUpperCase() + i + crypto.randomBytes(2).toString("hex");
+        db.prepare("INSERT INTO calls (id,co,lead,worker,t,dur,status,rec,file,mime) VALUES (?,?,?,?,?,?,?,?,?,?)").run(id, ctx.co.id, l.id, worker, t + i * 1000, 0, "Recording added", 1, name, f.mimetype);
+        n++;
+      }
+      db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(ctx.co.id, l.id, ctx.user.id, `${n} recording${n > 1 ? "s" : ""} added`, Date.now());
+      res.json({ ok: true, msg: `${n} recording${n > 1 ? "s" : ""} added`, state: buildState(req.sess) });
+    } catch (e) {
+      console.error("lead recordings", e.message); files.slice(n).forEach(f => fs.rm(f.path, () => {}));
+      res.status(502).json({ error: n ? `${n} saved, the rest failed – please try again` : "Could not save the recording – please try again" });
+    }
+  });
+});
 // Play: anyone who may see the call. Download (?download=1): admins only.
 // Tracker report (JSON for the page, Excel for download) – admin and managers, own company only
 app.get("/api/report", auth, (req, res) => {

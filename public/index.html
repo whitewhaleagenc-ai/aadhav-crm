@@ -1436,17 +1436,17 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
 .notecell .nadd{opacity:.45;font-size:12px}.notecell:hover .nadd{opacity:1}.s-fu{background:light-dark(#efe6ff,#2e2545);color:light-dark(#6a3fc2,#c4a8ff)}
 .nlist{list-style:none;margin:8px 0 0;padding:0;max-height:300px;overflow:auto}.nlist li{padding:8px 0;border-bottom:1px dashed light-dark(#e3e0f0,#2f2b40);font-size:14px}.nlist li.sys{opacity:.6;font-size:13px}`;document.head.appendChild(st)})();
 function notesModal(id){const l=L(id);if(!l||!l.id)return;const ns=[...(l.notes||[])].reverse();
- modal(`<h2 style="margin:0">Notes · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 8px;font-size:13px">${esc(l.phone)} · ${esc(l.id)} · ${esc(l.status)}</p>
+ modal(`<h2 style="margin:0">Notes & recordings · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 8px;font-size:13px">${esc(l.phone)} · ${esc(l.id)} · ${esc(l.status)}</p>
  ${guest?"":`<label for="nnew">Add a note</label><textarea id="nnew" rows="3" placeholder="e.g. Asked to call back after 5 pm, interested in Dubai jobs"></textarea>
  <p id="nerr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="notesave" data-lead="${esc(l.id)}">Save note</button><button class="ghost" data-a="close">Close</button></div>`}
- <h3 style="margin:14px 0 0">All notes (${ns.length})</h3><ul class="nlist">${ns.map(n=>`<li class="${!n.by||SYSNOTE.test(n.text||"")?"sys":""}"><span class="mute" style="font-size:12px">${fmtDT(n.t)} · ${esc(n.by?U(n.by).name:"CRM")}</span><br>${esc(n.text)}</li>`).join("")||'<li class="mute">No notes yet</li>'}</ul>
+ ${recSec(l)}<h3 style="margin:14px 0 0">All notes (${ns.length})</h3><ul class="nlist">${ns.map(n=>`<li class="${!n.by||SYSNOTE.test(n.text||"")?"sys":""}"><span class="mute" style="font-size:12px">${fmtDT(n.t)} · ${esc(n.by?U(n.by).name:"CRM")}</span><br>${esc(n.text)}</li>`).join("")||'<li class="mute">No notes yet</li>'}</ul>
  ${guest?'<div class="row" style="margin-top:10px"><button class="ghost" data-a="close">Close</button></div>':""}`)}
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="notes"],[data-y="notesave"]');if(!b)return;e.preventDefault();e.stopPropagation();
  if(b.dataset.y==="notes")return notesModal(b.dataset.lead);
  const t=(document.getElementById("nnew")||{}).value||"",er=m=>{const x=document.getElementById("nerr");if(x)x.textContent=m};if(!t.trim())return er("Write a note first");
  const j=await api("addNote",{lead:b.dataset.lead,text:t.trim()},{keepModal:true,err:er});if(j){toast("Note saved");notesModal(b.dataset.lead)}},true);
 /* lead history page: Add note button */
-{const _rb=regBox;regBox=l=>(guest?"":`<div style="margin-top:12px"><button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Add note / all notes</button></div>`)+_rb(l)}
+{const _rb=regBox;regBox=l=>(guest?"":`<div style="margin-top:12px"><button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Notes & recordings</button></div>`)+_rb(l)}
 /* Calls page: separate download */
 {const base=VIEWS.calls;if(base)VIEWS.calls=me=>(["Admin","Sales Manager"].includes(me.role)?`<div class="row" style="justify-content:flex-end;margin:-4px 0 10px"><button class="ghost" data-a="export" data-kind="calls">⬇ Download calls (CSV)</button></div>`:"")+base(me)}
 /* Crescora staff: no Aadhav panel link; browser tab shows the company name */
@@ -1599,11 +1599,33 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="
 
 /* Tracker moved to its own page: /tracker (separate from the CRM panels) */
 
-/* ---------- v15: one-click Convert button on every lead ---------- */
-function convBtn(l){if(guest||!l||l.status==="Converted")return "";return `<button class="ok" data-conv="${esc(l.id)}" title="Mark this lead as Converted and start the onboarding" style="background:#16a34a;border-color:#16a34a;color:#fff">✓ Convert</button> `}
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-conv]");if(!b)return;const l=L(b.dataset.conv);if(!l||!l.id)return;
- if(!confirm(`Mark ${l.name} as Converted?`))return;b.disabled=true;
- await api("leadUpdate",{lead:l.id,status:"Converted",note:"Converted"});b.disabled=false});
+/* ---------- v15/v16: status dropdown on every lead + many recordings per lead ---------- */
+const QSTAT=["Converted","Interested","Follow-up","Call back","Busy","Not reachable","Not interested"];
+function convBtn(l){if(guest||!l||!l.id)return "";
+ return `<select data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" title="Change status" style="min-height:42px;width:auto;max-width:170px;padding:4px 8px;font-weight:600;border-radius:12px;${l.status==="Converted"?"":"background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status==="Converted"?"✓ Converted":"✓ Convert / status"}</option>${QSTAT.filter(x=>x!==l.status).map(x=>`<option value="${x}">${x==="Converted"?"✓ Converted":x}</option>`).join("")}</select> `}
+function qsModal(id,st){const l=L(id);const needFu=!["Converted","Not interested"].includes(st);
+ modal(`<h2 style="margin:0">${esc(st)} · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 10px;font-size:13px">${esc(l.phone)} · now ${esc(l.status)}</p>
+ ${needFu?`<label for="qsfu">Next follow-up (date & time) <span class="req">*</span></label><input id="qsfu" type="datetime-local" value="${tomorrow11()}">`:""}
+ <label for="qsnt">Note (optional)</label><textarea id="qsnt" rows="2" placeholder=""></textarea>
+ <p id="qserr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="qssave" data-id="${esc(id)}" data-st="${esc(st)}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`)}
+document.addEventListener("change",async e=>{const sel=e.target.closest("[data-qs]");if(!sel)return;const id=sel.dataset.qs,st=sel.value;sel.value="";if(!st)return;const l=L(id);
+ if(st==="Converted"){if(!confirm(`Mark ${l.name} as Converted?`))return;return api("leadUpdate",{lead:id,status:"Converted",note:"Converted"})}
+ qsModal(id,st)});
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="qssave"]');if(!b)return;const st=b.dataset.st,er=m=>{const x=document.getElementById("qserr");if(x)x.textContent=m};
+ const fu=rv("qsfu");if(document.getElementById("qsfu")&&!fu)return er("Pick the next follow-up date and time");
+ await api("leadUpdate",{lead:b.dataset.id,status:st,follow:fu?new Date(fu).getTime():null,note:rv("qsnt")||("Status: "+st)},{err:er})});
+// recordings inside the Notes window: list with date & time, and upload several at once
+function recSec(l){const cs=S.calls.filter(c=>c.lead===l.id).sort((a,b)=>b.t-a.t),recs=cs.filter(c=>c.rec);
+ return `<h3 style="margin:14px 0 4px">Call recordings (${recs.length})</h3>
+ ${guest?"":`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px"><div><label for="rcat">Date & time of the call</label><input id="rcat" type="datetime-local" value="${toLocalInput(Date.now())}"></div>
+ <div style="flex:1;min-width:200px"><label for="rcf">Audio files (you can pick several)</label><input id="rcf" type="file" multiple accept="audio/*,.m4a,.mp3,.amr,.aac,.wav,.ogg,.3gp,.opus"></div><button class="pri" data-y="rcup" data-lead="${esc(l.id)}">⬆ Upload</button></div><p id="rcerr" class="red" style="min-height:16px;margin:0 0 4px;font-size:13px"></p>`}
+ <ul class="nlist">${recs.map(c=>`<li><span class="mute" style="font-size:12px">${fmtDT(c.t)} · ${esc(U(c.worker).name)}${c.dur?" · "+dur(c.dur):""}${c.status&&c.status!=="Recording added"?" · "+esc(c.status):""}</span><br>${player(c)}</li>`).join("")||'<li class="mute">No recordings yet</li>'}</ul>`}
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="rcup"]');if(!b)return;e.preventDefault();e.stopPropagation();
+ const f=document.getElementById("rcf"),er=m=>{const x=document.getElementById("rcerr");if(x)x.textContent=m};if(!f||!f.files.length)return er("Choose one or more audio files");if(f.files.length>10)return er("Up to 10 files at a time");
+ const at=rv("rcat"),fd=new FormData();[...f.files].forEach(x=>fd.append("files",x));fd.append("t",at?new Date(at).getTime():Date.now());
+ b.disabled=true;b.textContent="Uploading…";
+ try{const r=await fetch(`/api/leads/${encodeURIComponent(b.dataset.lead)}/recordings`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
+  if(!r.ok){er(j.error||"Upload failed");b.disabled=false;b.textContent="⬆ Upload";return}applyState(j.state);toast(j.msg);notesModal(b.dataset.lead)}catch(x){er("Upload failed – check your internet");b.disabled=false;b.textContent="⬆ Upload"}},true);
 }
 </script>
 </body>
