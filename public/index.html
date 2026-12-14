@@ -1436,17 +1436,17 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
 .notecell .nadd{opacity:.45;font-size:12px}.notecell:hover .nadd{opacity:1}.s-fu{background:light-dark(#efe6ff,#2e2545);color:light-dark(#6a3fc2,#c4a8ff)}
 .nlist{list-style:none;margin:8px 0 0;padding:0;max-height:300px;overflow:auto}.nlist li{padding:8px 0;border-bottom:1px dashed light-dark(#e3e0f0,#2f2b40);font-size:14px}.nlist li.sys{opacity:.6;font-size:13px}`;document.head.appendChild(st)})();
 function notesModal(id){const l=L(id);if(!l||!l.id)return;const ns=[...(l.notes||[])].reverse();
- modal(`<h2 style="margin:0">Notes & recordings · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 8px;font-size:13px">${esc(l.phone)} · ${esc(l.id)} · ${esc(l.status)}</p>
+ modal(`<h2 style="margin:0">Notes, files & recordings · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 8px;font-size:13px">${esc(l.phone)} · ${esc(l.id)} · ${esc(l.status)}</p>
  ${guest?"":`<label for="nnew">Add a note</label><textarea id="nnew" rows="3" placeholder="e.g. Asked to call back after 5 pm, interested in Dubai jobs"></textarea>
  <p id="nerr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="notesave" data-lead="${esc(l.id)}">Save note</button><button class="ghost" data-a="close">Close</button></div>`}
- ${recSec(l)}<h3 style="margin:14px 0 0">All notes (${ns.length})</h3><ul class="nlist">${ns.map(n=>`<li class="${!n.by||SYSNOTE.test(n.text||"")?"sys":""}"><span class="mute" style="font-size:12px">${fmtDT(n.t)} · ${esc(n.by?U(n.by).name:"CRM")}</span><br>${esc(n.text)}</li>`).join("")||'<li class="mute">No notes yet</li>'}</ul>
+ ${fileSec(l)}${recSec(l)}<h3 style="margin:14px 0 0">All notes (${ns.length})</h3><ul class="nlist">${ns.map(n=>`<li class="${!n.by||SYSNOTE.test(n.text||"")?"sys":""}"><span class="mute" style="font-size:12px">${fmtDT(n.t)} · ${esc(n.by?U(n.by).name:"CRM")}</span><br>${esc(n.text)}</li>`).join("")||'<li class="mute">No notes yet</li>'}</ul>
  ${guest?'<div class="row" style="margin-top:10px"><button class="ghost" data-a="close">Close</button></div>':""}`)}
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="notes"],[data-y="notesave"]');if(!b)return;e.preventDefault();e.stopPropagation();
  if(b.dataset.y==="notes")return notesModal(b.dataset.lead);
  const t=(document.getElementById("nnew")||{}).value||"",er=m=>{const x=document.getElementById("nerr");if(x)x.textContent=m};if(!t.trim())return er("Write a note first");
  const j=await api("addNote",{lead:b.dataset.lead,text:t.trim()},{keepModal:true,err:er});if(j){toast("Note saved");notesModal(b.dataset.lead)}},true);
 /* lead history page: Add note button */
-{const _rb=regBox;regBox=l=>(guest?"":`<div style="margin-top:12px"><button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Notes & recordings</button></div>`)+_rb(l)}
+{const _rb=regBox;regBox=l=>(guest?"":`<div style="margin-top:12px"><button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Notes, files & recordings</button></div>`)+_rb(l)}
 /* Calls page: separate download */
 {const base=VIEWS.calls;if(base)VIEWS.calls=me=>(["Admin","Sales Manager"].includes(me.role)?`<div class="row" style="justify-content:flex-end;margin:-4px 0 10px"><button class="ghost" data-a="export" data-kind="calls">⬇ Download calls (CSV)</button></div>`:"")+base(me)}
 /* Crescora staff: no Aadhav panel link; browser tab shows the company name */
@@ -1626,6 +1626,25 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="r
  b.disabled=true;b.textContent="Uploading…";
  try{const r=await fetch(`/api/leads/${encodeURIComponent(b.dataset.lead)}/recordings`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
   if(!r.ok){er(j.error||"Upload failed");b.disabled=false;b.textContent="⬆ Upload";return}applyState(j.state);toast(j.msg);notesModal(b.dataset.lead)}catch(x){er("Upload failed – check your internet");b.disabled=false;b.textContent="⬆ Upload"}},true);
+
+/* ---------- v17: several file attachments per lead ---------- */
+const fsize=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const ficon=f=>/pdf/i.test(f.mime)||/\.pdf$/i.test(f.name)?"📄":/^image/.test(f.mime)?"🖼️":/sheet|excel|csv/i.test(f.mime+f.name)?"📊":/word|\.docx?$/i.test(f.mime+f.name)?"📝":/^audio/.test(f.mime)?"🎧":"📎";
+function fileSec(l){const fs=(S.files||[]).filter(f=>f.lead===l.id),me=U(S.me),canDel=f=>["Admin","Sales Manager"].includes(me.role)||f.by===S.me;
+ return `<h3 style="margin:14px 0 4px">Files (${fs.length})</h3>
+ ${guest?"":`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px"><div style="flex:1;min-width:220px"><label for="flf">Attach files – PDF, photos, Word, Excel, audio (pick several)</label><input id="flf" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.heic,.doc,.docx,.xls,.xlsx,.csv,.txt,.ppt,.pptx,.zip,audio/*,.m4a,.mp3,.amr,.mp4"></div><button class="pri" data-y="flup" data-lead="${esc(l.id)}">📎 Attach</button></div><p id="flerr" class="red" style="min-height:16px;margin:0 0 4px;font-size:13px"></p>`}
+ <ul class="nlist">${fs.map(f=>`<li><div class="row" style="gap:8px;align-items:center"><span style="font-size:20px">${ficon(f)}</span><div style="flex:1;min-width:0"><a href="/api/files/${encodeURIComponent(f.id)}" data-fopen="${esc(f.id)}" style="color:var(--blue);font-weight:600;word-break:break-all">${esc(f.name)}</a><div class="mute" style="font-size:12px">${fmtDT(f.t)} · ${esc(U(f.by).name)} · ${fsize(f.size||0)}</div></div><button class="ghost" data-fdl="${esc(f.id)}" title="Download" style="min-height:34px;padding:0 10px">⬇</button>${canDel(f)?`<button class="ghost" data-fdel="${esc(f.id)}" data-lead="${esc(l.id)}" title="Remove" style="min-height:34px;padding:0 10px">🗑</button>`:""}</div></li>`).join("")||'<li class="mute">No files yet</li>'}</ul>`}
+async function fGet(id,dl){const w=dl?null:window.open("about:blank","_blank");try{const r=await fetch(`/api/files/${encodeURIComponent(id)}${dl?"?download=1":""}`);if(!r.ok)throw new Error("Could not open the file");const b=await r.blob(),u=URL.createObjectURL(b),f=(S.files||[]).find(x=>x.id===id)||{};
+ if(dl){const a=document.createElement("a");a.href=u;a.download=f.name||"file";document.body.appendChild(a);a.click();a.remove()}else if(w)w.location.href=u;else location.href=u;setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(x){if(w)w.close();toast(x.message)}}
+document.addEventListener("click",async e=>{const a=e.target.closest("[data-fopen],[data-fdl],[data-fdel],[data-y='flup']");if(!a)return;e.preventDefault();e.stopPropagation();
+ if(a.dataset.fopen)return fGet(a.dataset.fopen,false);
+ if(a.dataset.fdl)return fGet(a.dataset.fdl,true);
+ if(a.dataset.fdel){if(!confirm("Remove this file?"))return;const r=await fetch(`/api/files/${encodeURIComponent(a.dataset.fdel)}`,{method:"DELETE"});const j=await r.json().catch(()=>({}));if(!r.ok)return toast(j.error||"Could not remove");applyState(j.state);toast(j.msg);return notesModal(a.dataset.lead)}
+ const f=document.getElementById("flf"),er=m=>{const x=document.getElementById("flerr");if(x)x.textContent=m};if(!f||!f.files.length)return er("Choose one or more files");if(f.files.length>10)return er("Up to 10 files at a time");
+ const big=[...f.files].find(x=>x.size>25*1048576);if(big)return er(`${big.name} is larger than 25 MB`);
+ const fd=new FormData();[...f.files].forEach(x=>fd.append("files",x));a.disabled=true;a.textContent="Uploading…";
+ try{const r=await fetch(`/api/leads/${encodeURIComponent(a.dataset.lead)}/files`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
+  if(!r.ok){er(j.error||"Upload failed");a.disabled=false;a.textContent="📎 Attach";return}applyState(j.state);toast(j.msg);notesModal(a.dataset.lead)}catch(x){er("Upload failed – check your internet");a.disabled=false;a.textContent="📎 Attach"}},true);
 }
 </script>
 </body>

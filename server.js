@@ -342,6 +342,56 @@ app.post("/api/calls/:id/recording", auth, (req, res, next) => {
     });
   });
 });
+// ---------- file attachments on a lead (PDF, photos, Word, Excel…) ----------
+const attachUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, _f, cb) => { const d = path.join(UPLOADS, req.ctx.co.id); fs.mkdirSync(d, { recursive: true }); cb(null, d); },
+    filename: (req, f, cb) => cb(null, `F${req.params.id}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}${(path.extname(f.originalname) || "").toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 8)}`),
+  }),
+  limits: { fileSize: 25 * 1024 * 1024, files: 10 },
+  fileFilter: (_r, f, cb) => cb(null, /\.(pdf|jpe?g|png|webp|gif|heic|docx?|xlsx?|csv|txt|pptx?|zip|m4a|mp3|amr|aac|wav|ogg|opus|mp4)$/i.test(f.originalname)),
+});
+function leadAccess(req) {
+  const ctx = req.ctx, l = db.prepare("SELECT * FROM leads WHERE id=? AND co=?").get(String(req.params.id), ctx.co.id);
+  if (!l || ctx.guest || (ctx.role === "Sales Worker" && l.assigned !== ctx.user.id) || (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id)) return null;
+  return l;
+}
+app.post("/api/leads/:id/files", auth, (req, res) => {
+  const l = leadAccess(req); if (!l) return res.status(404).json({ error: "Lead not found" });
+  attachUpload.array("files", 10)(req, res, async err => {
+    if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "A file is larger than 25 MB" : err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE" ? "Up to 10 files at a time" : "Upload failed" });
+    const files = req.files || []; if (!files.length) return res.status(400).json({ error: "Choose files (PDF, photo, Word, Excel, audio…)" });
+    let n = 0;
+    try {
+      for (const f of files) {
+        const key = await storage.keep(f.path, req.ctx.co.id, f.mimetype || "application/octet-stream");
+        db.prepare("INSERT INTO files (id,co,lead,name,mime,size,file,by_u,t) VALUES (?,?,?,?,?,?,?,?,?)").run("FL" + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString("hex"), req.ctx.co.id, l.id, String(f.originalname).slice(0, 150), f.mimetype || "application/octet-stream", f.size, key, req.ctx.user.id, Date.now());
+        n++;
+      }
+      db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(req.ctx.co.id, l.id, req.ctx.user.id, `${n} file${n > 1 ? "s" : ""} attached: ` + files.map(f => f.originalname).join(", ").slice(0, 300), Date.now());
+      res.json({ ok: true, msg: `${n} file${n > 1 ? "s" : ""} attached`, state: buildState(req.sess) });
+    } catch (e) {
+      console.error("lead files", e.message); files.slice(n).forEach(f => fs.rm(f.path, () => {}));
+      res.status(502).json({ error: n ? `${n} saved, the rest failed – please try again` : "Could not save the file – please try again" });
+    }
+  });
+});
+function fileFor(req) {
+  const f = db.prepare("SELECT * FROM files WHERE id=? AND co=?").get(String(req.params.fid), req.ctx.co.id); if (!f) return null;
+  req.params.id = f.lead; return leadAccess(req) ? f : null;
+}
+app.get("/api/files/:fid", auth, (req, res) => {
+  const f = fileFor(req); if (!f) return res.sendStatus(404);
+  storage.send(res, f.file, f.mime, req.query.download ? f.name.replace(/[^\w.\- ]+/g, "_") : null).catch(e => { console.error(e); if (!res.headersSent) res.sendStatus(500); });
+});
+app.delete("/api/files/:fid", auth, (req, res) => {
+  const f = fileFor(req); if (!f) return res.status(404).json({ error: "File not found" });
+  if (!["Admin", "Sales Manager"].includes(req.ctx.role) && f.by_u !== req.ctx.user.id) return res.status(403).json({ error: "Only the admin, a manager or the person who added it can remove it" });
+  storage.remove(f.file).catch(() => {}); db.prepare("DELETE FROM files WHERE id=?").run(f.id);
+  db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(req.ctx.co.id, f.lead, req.ctx.user.id, "File removed: " + f.name, Date.now());
+  res.json({ ok: true, msg: "File removed", state: buildState(req.sess) });
+});
+
 // Add one or more recordings to a lead (each becomes its own call entry with its date and time)
 app.post("/api/leads/:id/recordings", auth, (req, res) => {
   const ctx = req.ctx, l = db.prepare("SELECT * FROM leads WHERE id=? AND co=?").get(String(req.params.id), ctx.co.id);
