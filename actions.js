@@ -301,8 +301,8 @@ const A = {
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
     need(isEmail(str(d.email)), str(d.email) ? "Check the email address" : "Enter the email address");
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
-    const st = ["New", "Interested", "Call back"].includes(d.status) ? d.status : "New";
-    const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow);
+    const st = ["New", "Interested", "Call back", "Converted"].includes(d.status) ? d.status : "New";
+    const fu = st === "New" || st === "Converted" ? (st === "New" ? (+d.follow || null) : null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
     const assigned = d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
@@ -312,6 +312,7 @@ const A = {
     const parts = [str(d.req, 300) && "Requirement: " + str(d.req, 300), str(d.note, 2000)].filter(Boolean);
     note(ctx, r.id, "Added manually by " + ctx.user.name + (parts.length ? " – " + parts.join(" · ") : ""));
     const w = assigned && db.prepare("SELECT name FROM users WHERE id=?").get(assigned);
+    if (st === "Converted") { const l = db.prepare("SELECT * FROM leads WHERE id=?").get(r.id); const regId = ensureReg(ctx, l); return { msg: "Lead added as Converted – start the onboarding", id: r.id, regId }; }
     return { msg: "Lead added and assigned to " + (w ? w.name : "nobody yet"), id: r.id };
   },
   bulkImport(ctx, d) {

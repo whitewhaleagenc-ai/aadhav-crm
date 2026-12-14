@@ -954,7 +954,7 @@ function leadForm(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!
  <div class="row">${h("ne",'Email <span class="req">*</span>','<input id="ne" type="email" autocomplete="off">')}${h("nc","City",'<input id="nc">')}</div>
  <div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div>
  <label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off">
- <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
+ <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'||this.value==='Converted'?'none':''"><option>New</option><option>Interested</option><option>Call back</option><option>Converted</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
  <label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
  <label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p>
  <div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}
@@ -1347,7 +1347,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
  }});
 
 /* ---------- v5.1: open the registration right after converting; source tabs on the leads page ---------- */
-{const _api=api;api=async(type,data,o)=>{const j=await _api(type,data,o);if(j&&j.regId&&(type==="leadUpdate"||type==="callSave"))setTimeout(()=>regModal(j.regId),250);return j}}
+{const _api=api;api=async(type,data,o)=>{const j=await _api(type,data,o);if(j&&j.regId&&(type==="leadUpdate"||type==="callSave"||type==="addLead"))setTimeout(()=>regModal(j.regId),250);return j}}
 const SRC_TABS=["Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","Open source","Manual"];
 function srcTabs(me){const all=(me.role==="Sales Worker"?S.leads.filter(l=>l.assigned===me.id):S.leads),cnt=s=>all.filter(l=>l.source===s).length;
  const extra=[...new Set(all.map(l=>l.source))].filter(s=>s&&!SRC_TABS.includes(s));
