@@ -49,8 +49,9 @@ function getSession(req) {
 // Sessions opened from a secret tracker link can only use the tracker – never the CRM
 const TRACKER_ACTS = { me: ["ptrackSave", "ptrackDel"], co: ["ptrackSave", "ptrackDel", "trackSave", "trackDel", "tlinkList", "tlinkReset"] };
 function scopeOk(req, scope) {
-  const kind = scope === "tracker-co" ? "co" : "me", p = req.path;
+  const kind = scope === "tracker-me" ? "me" : "co", p = req.path;
   if (p === "/api/me" || p === "/api/tracker/logout") return true;
+  if (scope === "tracker-all" && (p === "/api/tracker/companies" || p === "/api/report/both" || p === "/api/report/both.xlsx")) return true;
   if (p === "/api/report" || p === "/api/report.xlsx") return kind === "co" || req.query.mode === "me";
   if (p === "/api/act") return TRACKER_ACTS[kind].includes((req.body || {}).action);
   return false;
@@ -60,6 +61,11 @@ function auth(req, res, next) {
   const ctx = sess && context(sess);
   if (!ctx) return res.status(401).json({ error: "Please log in" });
   if (sess.scope && !scopeOk(req, sess.scope)) return res.status(403).json({ error: "This link only opens the tracker" });
+  // the owner link works in either company: act as that company's admin
+  if (sess.scope === "tracker-all") {
+    const want = String(req.query.co || (req.body || {}).co || "");
+    if (want && want !== ctx.co.id) { const c2 = trackerCtx(want); if (!c2) return res.status(404).json({ error: "Company not found" }); req.ctx = c2; req.sess = sess; return next(); }
+  }
   req.sess = sess; req.ctx = ctx; next();
 }
 const setCookie = (req, res, token, maxAge) => res.append("Set-Cookie",
@@ -77,7 +83,7 @@ function tooMany(key) {
 // Company names, logos and colours for the login page switch (no login needed)
 app.get("/api/brands", (_req, res) => {
   const { brandOf } = require("./state");
-  res.set("Cache-Control", "no-cache").json(db.prepare("SELECT * FROM companies ORDER BY is_main DESC, created").all()
+  res.set("Cache-Control", "no-cache").json(db.prepare("SELECT * FROM companies ORDER BY is_main DESC, rowid").all()
     .map(c => { const b = brandOf(c); return { id: c.id, name: b.name, short: b.short, logo: b.logo, color: b.color, main: b.main }; }));
 });
 
@@ -190,6 +196,38 @@ app.post("/api/fork", (req, res) => {
 // ---------- separate Tracker page (/tracker) ----------
 for (const [url, file] of [["/tracker/aadhav", "Aadhav_Tracker.html"], ["/tracker/crescora", "Crescora_Tracker.html"], ["/tracker/personal", "Personal_Tracker.html"]])
   app.get(url, (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__dirname, "tracker-files", file)));
+function trackerCtx(coId) {
+  const c = db.prepare("SELECT id FROM companies WHERE id=?").get(coId); if (!c) return null;
+  const a = db.prepare("SELECT id FROM users WHERE co=? AND role='Admin' AND active=1 ORDER BY rowid LIMIT 1").get(coId); if (!a) return null;
+  return context({ uid: a.id, co: coId });
+}
+app.get("/api/tracker/companies", auth, (req, res) => {
+  if (req.sess.scope !== "tracker-all") return res.status(403).json({ error: "Not allowed" });
+  const { brandOf } = require("./state");
+  res.json(db.prepare("SELECT * FROM companies ORDER BY is_main DESC, rowid").all().filter(c => trackerCtx(c.id)).map(c => { const b = brandOf(c); return { id: c.id, name: b.name, logo: b.logo, color: b.color, main: !!c.is_main }; }));
+});
+function bothReport(q) {
+  const R = require("./report"), cos = db.prepare("SELECT id FROM companies ORDER BY is_main DESC, rowid").all().map(c => trackerCtx(c.id)).filter(Boolean);
+  const parts = cos.map(cx => ({ id: cx.co.id, ...R.build(cx, { from: q.from, to: q.to, mode: "co" }) }));
+  const F = ["leads", "calls", "followups", "converted", "regs", "payments", "income", "expense"];
+  const dates = [...new Set(parts.flatMap(p => p.rows.map(r => r.date)))].sort();
+  const rows = dates.map(d => { const o = { date: d, by: {} }; F.forEach(k => o[k] = 0);
+    parts.forEach(p => { const r = p.rows.find(x => x.date === d); if (r) { o.by[p.id] = r; F.forEach(k => o[k] += r[k]); } }); o.profit = o.income - o.expense; return o; });
+  const totals = Object.fromEntries([...F, "profit"].map(k => [k, rows.reduce((a, r) => a + r[k], 0)]));
+  return { mode: "both", from: parts[0] ? parts[0].from : q.from, to: parts[0] ? parts[0].to : q.to, companies: parts.map(p => ({ id: p.id, name: p.co, totals: p.totals, rows: p.rows })), rows, totals };
+}
+app.get("/api/report/both", auth, (req, res) => {
+  if (req.sess.scope !== "tracker-all") return res.status(403).json({ error: "Not allowed" });
+  res.set("Cache-Control", "no-store").json(bothReport(req.query));
+});
+app.get("/api/report/both.xlsx", auth, async (req, res) => {
+  if (req.sess.scope !== "tracker-all") return res.status(403).json({ error: "Not allowed" });
+  try {
+    const rep = bothReport(req.query), buf = await require("./report").xlsxBoth(rep);
+    res.set({ "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="Both-companies-tracker-${rep.from}-to-${rep.to}.xlsx"`, "Cache-Control": "no-store" }).send(Buffer.from(buf));
+  } catch (e) { console.error("both.xlsx", e); res.status(500).json({ error: "Could not make the Excel file" }); }
+});
+
 // Secret tracker links: open straight away, no password. Each link is for one person and one tracker.
 const TL_FILES = { co: null, me: "Personal_Tracker.html" };
 app.get("/t/:key", (req, res) => {
@@ -197,7 +235,7 @@ app.get("/t/:key", (req, res) => {
   const u = l && db.prepare("SELECT * FROM users WHERE id=? AND active=1").get(l.u);
   if (!l || !u) return res.status(404).send('<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;padding:40px;text-align:center"><h2>Link not valid</h2><p>Ask your admin for a new tracker link.</p></body>');
   const c = db.prepare("SELECT is_main FROM companies WHERE id=?").get(l.co);
-  const file = l.kind === "me" ? "Personal_Tracker.html" : c && c.is_main ? "Aadhav_Tracker.html" : "Crescora_Tracker.html";
+  const file = l.kind === "all" ? "All_Tracker.html" : l.kind === "me" ? "Personal_Tracker.html" : c && c.is_main ? "Aadhav_Tracker.html" : "Crescora_Tracker.html";
   let html = fs.readFileSync(path.join(__dirname, "tracker-files", file), "utf8");
   html = html.replace('"use strict";', `"use strict";\nwindow.TKEY=${JSON.stringify(l.key)};`);
   res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" }).send(html);
@@ -210,7 +248,7 @@ app.post("/api/tracker/key", (req, res) => {
   if (!l || !u) return res.status(401).json({ error: "Link not valid – ask your admin for a new one" });
   tries.delete(req.ip + "|tkey");
   const token = crypto.randomBytes(32).toString("hex");
-  db.prepare("INSERT INTO sessions (token,uid,co,created,last,scope) VALUES (?,?,?,?,?,?)").run(token, u.id, l.co, Date.now(), Date.now(), l.kind === "co" ? "tracker-co" : "tracker-me");
+  db.prepare("INSERT INTO sessions (token,uid,co,created,last,scope) VALUES (?,?,?,?,?,?)").run(token, u.id, l.co, Date.now(), Date.now(), l.kind === "all" ? "tracker-all" : l.kind === "co" ? "tracker-co" : "tracker-me");
   res.json({ ok: true, token, kind: l.kind });
 });
 

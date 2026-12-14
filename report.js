@@ -78,4 +78,30 @@ async function xlsx(rep) {
   }
   return wb.xlsx.writeBuffer();
 }
-module.exports = { build, xlsx, allowed, canSee, dayKey };
+// Both companies: one sheet per company plus a Combined sheet (formulas add the two)
+async function xlsxBoth(rep) {
+  const ExcelJS = require("exceljs"), wb = new ExcelJS.Workbook(); wb.created = new Date();
+  const RS = '"₹"#,##0;[Red]-"₹"#,##0', NAMES = ["New leads", "Calls", "Follow-ups", "Converted", "Registrations", "Payments", "Income", "Expenses"];
+  const head = (ws, title, extra) => {
+    ws.mergeCells("A1:L1"); ws.getCell("A1").value = title; ws.getCell("A1").font = { bold: true, size: 15 };
+    ws.mergeCells("A2:L2"); ws.getCell("A2").value = `From ${rep.from} to ${rep.to}`; ws.getCell("A2").font = { color: { argb: "FF6B7280" } };
+    const h = ws.getRow(3); h.values = ["Date", ...NAMES, "Profit", ...extra];
+    h.eachCell(c => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } }; });
+    ws.columns = [12, 11, 9, 11, 11, 13, 10, 14, 14, 14, 50, 16].map(w => ({ width: w })); ws.views = [{ state: "frozen", ySplit: 3 }];
+  };
+  const tot = ws => { const last = ws.rowCount, r = ws.addRow(["TOTAL"]); for (let c = 2; c <= 10; c++) { const L = String.fromCharCode(64 + c); r.getCell(c).value = last >= 4 ? { formula: `SUM(${L}4:${L}${last})` } : 0; if (c >= 8) r.getCell(c).numFmt = RS; } r.font = { bold: true }; r.eachCell(c => c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8F5E9" } }); };
+  const dates = rep.rows.map(r => r.date), sheetNames = [];
+  rep.companies.forEach(c => {
+    const name = c.name.replace(/[\\/?*\[\]:]/g, "").slice(0, 28) || "Company"; sheetNames.push(name);
+    const ws = wb.addWorksheet(name); head(ws, `${c.name} – daily tracker`, ["Daily activities"]);
+    dates.forEach(d => { const r = c.rows.find(x => x.date === d) || {}; const x = ws.addRow([d, ...F.map(k => r[k] || 0), null, r.activity || ""]); x.getCell(10).value = { formula: `H${x.number}-I${x.number}` }; [8, 9, 10].forEach(n => x.getCell(n).numFmt = RS); });
+    tot(ws);
+  });
+  const all = wb.addWorksheet("Both combined"); head(all, "Both companies – combined", []);
+  dates.forEach((d, i) => { const row = 4 + i, x = all.addRow([d]);
+    for (let c = 2; c <= 10; c++) { const L = String.fromCharCode(64 + c); x.getCell(c).value = { formula: sheetNames.map(n => `'${n}'!${L}${row}`).join("+") || "0" }; if (c >= 8) x.getCell(c).numFmt = RS; } });
+  tot(all);
+  wb.worksheets.unshift && 0; // sheet order: companies first, combined last
+  return wb.xlsx.writeBuffer();
+}
+module.exports = { build, xlsx, xlsxBoth, allowed, canSee, dayKey };

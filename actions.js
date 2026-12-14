@@ -832,15 +832,17 @@ const A = {
     const users = db.prepare("SELECT id,name,role FROM users WHERE co=? AND active=1 ORDER BY role='Admin' DESC, name").all(ctx.co.id);
     const get = (u, kind) => { let l = db.prepare("SELECT key FROM tlinks WHERE co=? AND u=? AND kind=?").get(ctx.co.id, u, kind);
       if (!l) { l = { key: require("crypto").randomBytes(16).toString("hex") }; db.prepare("INSERT INTO tlinks (key,co,u,kind,created) VALUES (?,?,?,?,?)").run(l.key, ctx.co.id, u, kind, now()); } return l.key; };
-    const out = [{ name: "Company tracker", role: "Admin", u: ctx.user.id, kind: "co", key: get(ctx.user.id, "co") }];
+    const out = [];
+    if (ctx.co.is_main && ctx.user.co === ctx.co.id) out.push({ name: "Owner tracker – both companies", role: "Admin", u: ctx.user.id, kind: "all", key: get(ctx.user.id, "all") });
+    out.push({ name: "Company tracker", role: "Admin", u: ctx.user.id, kind: "co", key: get(ctx.user.id, "co") });
     users.forEach(u => out.push({ name: u.name, role: u.role, u: u.id, kind: "me", key: get(u.id, "me") }));
     return { msg: "Links ready", quiet: true, links: out };
   },
   tlinkReset(ctx, d) {
     role(ctx, "Admin");
-    const kind = d.kind === "co" ? "co" : "me", u = db.prepare("SELECT id FROM users WHERE id=? AND co=?").get(str(d.u, 40), ctx.co.id); need(u, "Not found", 404);
+    const kind = ["co", "all"].includes(d.kind) ? d.kind : "me", u = db.prepare("SELECT id FROM users WHERE id=? AND co=?").get(str(d.u, 40), ctx.co.id); need(u, "Not found", 404);
     db.prepare("DELETE FROM tlinks WHERE co=? AND u=? AND kind=?").run(ctx.co.id, u.id, kind);
-    db.prepare("DELETE FROM sessions WHERE uid=? AND scope=?").run(u.id, kind === "co" ? "tracker-co" : "tracker-me");
+    db.prepare("DELETE FROM sessions WHERE uid=? AND scope=?").run(u.id, "tracker-" + kind);
     return { msg: "Old link stopped – new link made", quiet: true };
   },
   ptrackDel(ctx, d) {

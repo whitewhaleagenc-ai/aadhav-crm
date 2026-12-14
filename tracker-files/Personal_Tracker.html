@@ -188,6 +188,9 @@ document.addEventListener("click",async e=>{const b=e.target.closest("button");i
   catch(x){toast(x.message)}b.disabled=false;b.textContent=old}});
 // team and compare share the company dates
 const _cur=cur;
+// Live: re-read the numbers every 15 seconds (and when you come back to the tab), so a change made anywhere shows here too
+function liveRefresh(){if(!ME||document.hidden)return;const S=cur();if(!S||S.loading||Object.keys(S.tg||{}).length)return;const a=document.activeElement;if(a&&a.dataset&&a.dataset.g)return;if(typeof LINKS!=="undefined")LINKS=LINKS;load(true)}
+setInterval(liveRefresh,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)liveRefresh()});window.addEventListener("focus",liveRefresh);
 start();
 </script>
 </body>

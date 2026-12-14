@@ -9,6 +9,7 @@ for (const c of db.prepare("SELECT * FROM companies ORDER BY is_main DESC").all(
   const users = db.prepare("SELECT id,name,role FROM users WHERE co=? AND active=1 ORDER BY role='Admin' DESC, name").all(c.id);
   const admin = users.find(u => u.role === "Admin");
   console.log(`\n== ${c.name} ==`);
+  if (admin && c.is_main) console.log(`OWNER – BOTH COMPANIES | ${base}${get(c.id, admin.id, "all")}`);
   if (admin) console.log(`COMPANY TRACKER | ${base}${get(c.id, admin.id, "co")}`);
   users.forEach(u => console.log(`PERSONAL ${u.name} (${u.role}) | ${base}${get(c.id, u.id, "me")}`));
 }
