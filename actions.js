@@ -939,8 +939,12 @@ const A = {
   },
   payMark(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
-    const r = regFor(ctx, d.id);
-    need(r.amount > 0, "Enter the registration amount first");
+    let r = regFor(ctx, d.id);
+    if (!(r.amount > 0) && !d.undo && Math.round(+d.amount || 0) > 0) { // amount typed next to "Mark as paid"
+      const amt = Math.round(+d.amount); need(amt <= 10000000, "Check the amount");
+      db.prepare("UPDATE regs SET amount=?, updated=? WHERE id=?").run(amt, now(), r.id); r = regFor(ctx, d.id);
+    }
+    need(r.amount > 0, "Enter the amount received");
     const ref = str(d.ref, 60);
     if (d.undo) {
       need(r.pay_status === "Paid", "Not marked as paid");
