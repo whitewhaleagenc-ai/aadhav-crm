@@ -297,15 +297,15 @@ const A = {
 
   // ---------- leads ----------
   addLead(ctx, d) {
-    role(ctx, "Admin", "Sales Manager");
+    need(!ctx.guest, "Not available", 403);
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
-    need(isEmail(str(d.email)), str(d.email) ? "Check the email address" : "Enter the email address");
+    need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
     const st = ["New", "Interested", "Call back", "Converted"].includes(d.status) ? d.status : "New";
     const fu = st === "New" || st === "Converted" ? (st === "New" ? (+d.follow || null) : null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
-    const assigned = d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
+    const assigned = ctx.role === "Sales Worker" ? ctx.user.id : d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
     const r = addLeadRow(ctx.co.id, { name: d.name, phone, email: d.email, city: d.city, source: d.source, camp, assigned });
     if (r.skipped) throw new Fail(r.skipped === "Missing 10-digit phone" ? "Enter a 10-digit phone number" : "This number is already in the CRM: " + r.skipped.replace("Duplicate – already ", ""));
     if (st !== "New") db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(st, fu, r.id);
@@ -346,7 +346,7 @@ const A = {
     const p10 = ph10(phone);
     const dup = db.prepare("SELECT id,name FROM leads WHERE co=? AND phone10=? AND id<>?").get(ctx.co.id, p10, l.id);
     need(!dup, dup ? `This number is already in the CRM: ${dup.id} ${dup.name}` : "");
-    const email = str(d.email, 120); need(isEmail(email), email ? "Check the email address" : "Enter the email address");
+    const email = str(d.email, 120); need(!email || isEmail(email), "Check the email address");
     const source = str(d.source, 40) || l.source;
     const changes = [];
     const set = { name, phone, phone10: p10, email: email || null, city: str(d.city, 60) || "—", source };
@@ -973,8 +973,9 @@ const A = {
     const status = IV_STATUS.includes(d.status) ? d.status : "Scheduled";
     if (status === "Scheduled") need(at > now() - 60 * 60000, "The interview time must be in the future");
     const client = str(d.client, 100); // optional
-    const phone = mobileAny(d.phone); need(phone, str(d.phone) ? "Check the client's WhatsApp number (include the country code for numbers outside India)" : "Enter the client's WhatsApp number");
-    const email = str(d.email, 120); need(isEmail(email), email ? "Check the client's email" : "Enter the client's email");
+    let phone = ""; // client WhatsApp and email are optional – only the date and time are needed
+    if (str(d.phone)) { phone = mobileAny(d.phone); need(phone, "Check the client's WhatsApp number (include the country code for numbers outside India)"); }
+    const email = str(d.email, 120); need(!email || isEmail(email), "Check the client's email");
     const link = str(d.link, 500); need(!link || /^https:\/\/\S+$/i.test(link), "The meeting link must start with https://");
     const old = r.iv_at ? `${r.iv_status} ${new Date(r.iv_at).toISOString()}` : "";
     db.prepare("UPDATE regs SET iv_at=?, iv_client=?, iv_phone=?, iv_email=?, iv_link=?, iv_status=?, iv_note=?, updated=? WHERE id=?")

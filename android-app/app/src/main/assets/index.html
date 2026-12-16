@@ -234,10 +234,14 @@ function balance() { const y = String(new Date().getFullYear()), used = { casual
 function topBar(title, sub, back) {
   return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
 }
+const QS = ["Converted", "Interested", "Follow-up", "Call back", "Busy", "Not reachable", "Not interested"];
+function qsSel(l) {
+  return `<select class="qs" data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" style="margin-top:6px;min-height:36px;padding:4px 8px;font-size:13px;font-weight:700;border-radius:10px;width:auto;max-width:100%;${l.status === "Converted" ? "" : "background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status === "Converted" ? "✓ Converted" : "✓ Convert / status"}</option>${QS.filter(x => x !== l.status).map(x => `<option value="${x}">${x === "Converted" ? "✓ Converted" : x}</option>`).join("")}</select>`;
+}
 function leadRow(l, extra) {
   const n = lastNote(l);
   return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span class="ln">${chip(l.status)} ${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span>
-   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
+   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}${qsSel(l)}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
 }
 function todayView() {
   const u = me(), ci = checkin(), on = onDuty(), lp = lastPunch(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
@@ -269,6 +273,7 @@ function leadsView() {
   ls.sort((a, b) => b.created - a.created);
   return topBar("My leads", myLeads().length + " assigned to you") + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
    <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>
+   <button class="gold wide" data-a="addlead" style="margin-bottom:12px">＋ Add lead</button>
    <div class="card" id="leadlist">${ls.length ? ls.map(l => leadRow(l)).join("") : '<div class="empty">No leads here.</div>'}</div></main>`;
 }
 function followView() {
@@ -300,6 +305,9 @@ function detailView() {
    <div class="card"><div class="between"><h2>Notes &amp; history</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="update" data-id="${esc(l.id)}">Update</button></div>
     <div class="row" style="margin-top:10px"><input id="nt" placeholder="Add a note"><button class="pri" style="flex:none" data-a="note" data-id="${esc(l.id)}">Add</button></div>
     ${notes.length ? notes.map(n => `<div class="note"><small>${esc(U(n.by).name)} · ${dmy(n.t)}, ${hm(n.t)}</small>${esc(n.text)}</div>`).join("") : '<div class="empty">No notes yet.</div>'}</div>
+   <div class="card"><h2>Add call recordings</h2><p class="mute small" style="margin:2px 0 6px">Pick one or more recordings for ${esc(l.name)}.</p>
+    <label for="mrat">Date &amp; time of the call</label><input id="mrat" type="datetime-local" value="${localDT(Date.now())}">
+    <label class="gold wide" data-a="noop" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;margin-top:10px;cursor:pointer;font-weight:700">⬆ Choose recordings<input type="file" multiple accept="audio/*" data-multirec="${esc(l.id)}" style="display:none"></label></div>
    ${calls.length ? `<div class="card"><h2>Calls</h2>${calls.map(c => `<div class="note between"><span><b>${dmy(c.t)}, ${hm(c.t)}</b><br><small>${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small ${c.rec ? "green" : c.dur > 0 ? "red" : "mute"}">${c.rec ? "Recording ✓" : c.dur > 0 ? "No recording" : "No answer"}</span></div>`).join("")}</div>` : ""}</main></div>`;
 }
 function resultSheet() {
@@ -310,7 +318,7 @@ function resultSheet() {
    <label for="rs">Result</label><select id="rs">${(call ? STATUSES : ["New", ...STATUSES]).map(x => `<option ${x === (s.status || (call ? "Interested" : l.status)) ? "selected" : ""}>${x}</option>`).join("")}</select>
    <div id="rfw"><label for="rf">Next follow-up <span class="req">*</span></label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
    ${call ? `<label for="rd">Talk time (minutes : seconds)</label><div class="row"><input id="rdm" type="number" min="0" inputmode="numeric" value="${Math.floor((s.dur || 0) / 60)}" aria-label="Minutes"><input id="rds" type="number" min="0" max="59" inputmode="numeric" value="${(s.dur || 0) % 60}" aria-label="Seconds"></div><p class="mute small" style="margin:4px 0 0" id="rdsrc">${s.durSrc || "Enter the call length"}</p>` : ""}
-   <label for="rn">Notes <span class="req">*</span></label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
+   <label for="rn">Notes${call ? ' <span class="req">*</span>' : " (optional)"}</label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
    ${call && !LIM() ? `<label>Call recording</label><div class="rec" id="recbox">${recBox()}</div>` : ""}
    <p class="err" id="rerr"></p><div class="row"><button class="pri" data-a="${call ? "savecall" : "saveupdate"}" style="flex:2">Save</button><button class="ghost" data-a="closesheet">${call ? "Skip" : "Cancel"}</button></div></div></div>`;
 }
@@ -334,7 +342,7 @@ function render() {
   const app = $("app");
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
-  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : resultSheet()) : "");
+  app.innerHTML = ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
   if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
   dutyFx();
@@ -408,10 +416,20 @@ function uploadRec(callId, rec) {
   const fd = new FormData(); fd.append("file", rec.file, rec.name);
   fetch(url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd }).then(r => r.json().then(j => [r.ok, j])).then(([ok, j]) => window.onUpload(ok, ok ? (j.msg || "Recording uploaded") : (j.error || "Upload failed"))).catch(() => window.onUpload(false, "Upload failed – check your internet"));
 }
+async function multiRec(lead, files) {
+  if (cfg.demo) return toast("Not available in the demo");
+  const at = $("mrat") && $("mrat").value ? new Date($("mrat").value).getTime() : Date.now();
+  const fd = new FormData(); files.forEach(f => fd.append("files", f, f.name)); fd.append("t", at);
+  toast("Uploading " + files.length + " recording" + (files.length > 1 ? "s" : "") + "…");
+  try { const r = await fetch(base() + "/api/leads/" + encodeURIComponent(lead) + "/recordings", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd });
+    const j = await r.json().catch(() => ({})); if (!r.ok) return toast(j.error || "Upload failed"); applyState(j.state); render(); toast(j.msg || "Uploaded"); }
+  catch (e) { toast("Upload failed – check your internet"); }
+}
 window.onUpload = (ok, msg) => { toast(msg || (ok ? "Recording uploaded" : "Upload failed")); if (ok) load(true); };
 
 /* ---------- events ---------- */
 document.addEventListener("click", async e => {
+  if (e.target.closest("select.qs")) { e.stopPropagation(); return; } // the status dropdown on a lead row should not open the lead
   const el = e.target.closest("[data-a]"); if (!el) return;
   const a = el.dataset.a, id = el.dataset.id; if (!a) return;
   if (el.classList.contains("sheet") && e.target !== el) return;
@@ -439,10 +457,15 @@ document.addEventListener("click", async e => {
     case "attachto": { const rec = sheet.rec; sheet = null; render(); return uploadRec(id, rec); }
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
     case "savecall": return saveCall();
+    case "addlead": sheet = { type: "addlead" }; return render();
+    case "savelead": { const er = m => { $("alerr").textContent = m; }, st = $("als").value, f = ["Interested", "Call back"].includes(st) ? ($("alf").value ? new Date($("alf").value).getTime() : null) : null;
+      if (!digits($("alp").value).replace(/^(\+?91)/, "").match(/^[6-9]\d{9}$/)) return er("Enter a 10-digit mobile number");
+      if (["Interested", "Call back"].includes(st) && !f) return er("Pick the next follow-up date and time");
+      const j = await act("addLead", { phone: $("alp").value, name: $("aln").value.trim(), email: $("ale").value.trim(), city: $("alc").value.trim(), req: $("alr").value.trim(), status: st, follow: f, note: $("alnt").value.trim(), source: "Manual" }, { err: er, noRender: true });
+      if (j) { sheet = null; if (j.id) openLead = j.id; render(); } return; }
     case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = !CLOSED.includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
-      if (!note) { $("rerr").textContent = "Notes are required"; return; }
       if (!CLOSED.includes(st) && !f) { $("rerr").textContent = "Next follow-up date and time is required"; return; }
-      const j = await act("leadUpdate", { lead: sheet.lead, status: st, note, follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
+      const j = await act("leadUpdate", { lead: sheet.lead, status: st, note: note || ("Status: " + st), follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
     case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
@@ -455,6 +478,11 @@ document.addEventListener("click", async e => {
 function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const h = el.innerHTML; el.innerHTML = (el.querySelector(".knob") ? '<span class="knob"></span>' : "") + esc(msg); setTimeout(() => { if (el.isConnected) { el.innerHTML = h; delete el.dataset.sure; } }, 3000); return false; }
 document.addEventListener("change", e => {
   if (e.target.id === "rs") syncFollow();
+  if (e.target.dataset && e.target.dataset.multirec && e.target.files.length) { multiRec(e.target.dataset.multirec, [...e.target.files].slice(0, 10)); return; }
+  if (e.target.dataset && e.target.dataset.qs) { const id = e.target.dataset.qs, st = e.target.value; e.target.value = ""; if (!st) return;
+    if (st === "Converted") { if (!confirm("Mark " + (L(id) || {}).name + " as Converted?")) return; act("leadUpdate", { lead: id, status: "Converted", note: "Converted" }); return; }
+    sheet = { type: "update", lead: id, status: st }; render(); return; }
+  if (e.target.id === "als") { const w = $("alfw"); if (w) w.style.display = ["Interested", "Call back"].includes(e.target.value) ? "" : "none"; return; }
   if (e.target.dataset && e.target.dataset.upcall && e.target.files[0]) { const f = e.target.files[0], id = e.target.dataset.upcall; sheet = null; render(); uploadRec(id, { file: f, name: f.name, size: f.size }); return; }
   if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
 });
@@ -506,6 +534,19 @@ setInterval(pollCallReq, 4000);
 // Website opened on this same phone: aadhavcrm://call?lead=L12 opens the app and starts the call
 window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log in first, then the call will start"); return; } openLead = null; sheet = null; callLead(id); };
 /* ---------- Upload a recording by hand: pick the call, then the audio file ---------- */
+function addLeadSheet() {
+  const d = new Date(Date.now() + 864e5); d.setHours(11, 0, 0, 0);
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Add lead</h2><p class="mute small" style="margin:2px 0 6px">Only the mobile number is required.</p>
+   <label for="alp">Mobile number <span class="req">*</span></label><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off">
+   <label for="aln">Customer name</label><input id="aln" autocomplete="off">
+   <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
+   <label for="alc">City</label><input id="alc" autocomplete="off">
+   <label for="alr">Interested in / requirement</label><input id="alr" autocomplete="off">
+   <label for="als">Status</label><select id="als">${["New", "Interested", "Call back", "Converted"].map(x => `<option>${x}</option>`).join("")}</select>
+   <div id="alfw" style="display:none"><label for="alf">Next follow-up <span class="req">*</span></label><input id="alf" type="datetime-local" value="${localDT(d.getTime())}"></div>
+   <label for="alnt">Note</label><textarea id="alnt" rows="2"></textarea>
+   <p class="err" id="alerr"></p><div class="row"><button class="pri" data-a="savelead" style="flex:2">Add lead</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;
+}
 function recupSheet() {
   const since = Date.now() - 7 * 864e5;
   const cs = (S.calls || []).filter(c => c.worker === S.me && !c.rec && c.t >= since).sort((a, b) => b.t - a.t).slice(0, 20);
