@@ -459,6 +459,7 @@ document.addEventListener("click", async e => {
     case "savecall": return saveCall();
     case "addlead": sheet = { type: "addlead" }; return render();
     case "savelead": { const er = m => { $("alerr").textContent = m; }, st = $("als").value, f = ["Interested", "Call back"].includes(st) ? ($("alf").value ? new Date($("alf").value).getTime() : null) : null;
+      if (!$("aln").value.trim()) return er("Enter the customer name");
       if (!digits($("alp").value).replace(/^(\+?91)/, "").match(/^[6-9]\d{9}$/)) return er("Enter a 10-digit mobile number");
       if (["Interested", "Call back"].includes(st) && !f) return er("Pick the next follow-up date and time");
       const j = await act("addLead", { phone: $("alp").value, name: $("aln").value.trim(), email: $("ale").value.trim(), city: $("alc").value.trim(), req: $("alr").value.trim(), status: st, follow: f, note: $("alnt").value.trim(), source: "Manual" }, { err: er, noRender: true });
@@ -536,9 +537,9 @@ window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log 
 /* ---------- Upload a recording by hand: pick the call, then the audio file ---------- */
 function addLeadSheet() {
   const d = new Date(Date.now() + 864e5); d.setHours(11, 0, 0, 0);
-  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Add lead</h2><p class="mute small" style="margin:2px 0 6px">Only the mobile number is required.</p>
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Add lead</h2><p class="mute small" style="margin:2px 0 6px">Email is optional.</p>
+   <label for="aln">Customer name <span class="req">*</span></label><input id="aln" autocomplete="off">
    <label for="alp">Mobile number <span class="req">*</span></label><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off">
-   <label for="aln">Customer name</label><input id="aln" autocomplete="off">
    <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
    <label for="alc">City</label><input id="alc" autocomplete="off">
    <label for="alr">Interested in / requirement</label><input id="alr" autocomplete="off">
