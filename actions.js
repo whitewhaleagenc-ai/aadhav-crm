@@ -300,7 +300,7 @@ const A = {
     need(!ctx.guest, "Not available", 403);
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
     need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
-    need(str(d.name), "Enter the customer name");
+    if (!str(d.name)) d.name = phone; // name is optional – show the number instead
     const st = ["New", "Interested", "Call back", "Converted"].includes(d.status) ? d.status : "New";
     const fu = st === "New" || st === "Converted" ? (st === "New" ? (+d.follow || null) : null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
@@ -342,7 +342,7 @@ const A = {
     role(ctx, "Admin", "Sales Manager");
     const l = leadFor(ctx, d.id);
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
-    const name = str(d.name, 100); need(name, "Enter the customer name");
+    const name = str(d.name, 100) || phone; // name is optional
     const p10 = ph10(phone);
     const dup = db.prepare("SELECT id,name FROM leads WHERE co=? AND phone10=? AND id<>?").get(ctx.co.id, p10, l.id);
     need(!dup, dup ? `This number is already in the CRM: ${dup.id} ${dup.name}` : "");
