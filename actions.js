@@ -6,7 +6,7 @@ const path = require("path");
 const { db, J, ph10, insert, DEFAULT_SETTINGS } = require("./db");
 const { company } = require("./state");
 
-const STATUSES = ["New", "Interested", "Follow-up", "Call back", "Busy", "Not reachable", "Not interested", "Converted"];
+const STATUSES = ["New", "Interested", "Follow-up", "Call back", "RNR", "Busy", "Switched off", "Not reachable", "Temporarily out of service", "Incoming calls not received", "Call declined", "Invalid number", "Not enquired", "Age not valid", "Interview scheduled", "Not interested", "Converted"];
 const SOURCES = ["Manual", "Apna", "Naukri", "WorkIndia", "Indeed", "Foundit", "Apify", "LinkedIn", "Open source", "Google",
   "WhatsApp", "Facebook", "Instagram", "Walk-in", "Phone call", "Referral", "Website"];
 const ROLES = ["Admin", "Sales Manager", "Sales Worker"];
@@ -27,7 +27,7 @@ function mobile(p) {
 }
 const PHONE_MSG = "Enter a valid 10-digit mobile number (numbers only, starting with 6, 7, 8 or 9)";
 // Follow-up is needed for every status except a closed lead
-const CLOSED = ["Converted", "Not interested"];
+const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid"];
 function followFor(status, f) {
   if (CLOSED.includes(status)) return null;
   const fu = +f || 0;
@@ -301,8 +301,8 @@ const A = {
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
     need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
-    const st = ["New", "Interested", "Call back", "Converted"].includes(d.status) ? d.status : "New";
-    const fu = st === "New" || st === "Converted" ? (st === "New" ? (+d.follow || null) : null) : followFor(st, d.follow);
+    const st = STATUSES.includes(d.status) ? d.status : "New";
+    const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
     const assigned = ctx.role === "Sales Worker" ? ctx.user.id : d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");

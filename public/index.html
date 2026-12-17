@@ -130,7 +130,7 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:middle}tr.mi
 <div class="toast" id="toast"></div>
 <script>
 {
-const STATUSES=["New","Interested","Follow-up","Call back","Busy","Not reachable","Not interested","Converted"];
+const STATUSES=["New","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"];
 const SOURCES=["Manual","Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","LinkedIn","Open source","Google","WhatsApp","Facebook","Instagram","Walk-in","Phone call","Referral","Website"];const nv=id=>{const e=document.getElementById(id);return e?e.value.trim():""};function leadForm_v1(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!=="Paused"),t=new Date(Date.now()+864e5);t.setHours(11,0,0,0);const dv=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,16),h=(id,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${id}">${lab}</label>${inner}</div>`;return `<h2>Add lead manually</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">For walk-ins, phone enquiries, referrals and other leads that don't come in by themselves.</p><div class="row">${h("nn","Customer name",'<input id="nn" autocomplete="off">')}${h("np","Phone *",'<input id="np" inputmode="tel" value="+91 " oninput="dupChk()">')}</div><p id="ndup" style="margin:4px 0 0;font-size:13px"></p><div class="row">${h("ne","Email",'<input id="ne" type="email" placeholder="name@example.com">')}${h("nc","City",'<input id="nc">')}</div><div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div><label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off"><div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Follow-up on</label><input id="nfu" type="datetime-local" value="${dv}"></div></div><label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select><label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}function dupChk_v1(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,"").slice(-10),l=p.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===p);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc((S.users.find(u=>u.id===l.assigned)||{}).name||""):""})`:""}function leadData_v1(){const st=nv("nst"),f=nv("nfu");return {name:nv("nn"),phone:nv("np"),email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -179,7 +179,7 @@ const close=()=>document.getElementById("modal").classList.remove("open");
 
 const STLBL={online:"Online",call:"On call",break:"On break",idle:"Idle",off:"Logged out"};
 const pill=s=>`<span class="pill s-${s||"off"}"><i class="dot"></i>${STLBL[s||"off"]}</span>`;
-const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Follow-up":"s-fu","Call back":"s-break","Busy":"s-idle","New":"s-off"};return `<span class="pill ${m[s]||"s-off"}">${esc(s)}</span>`};
+const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Follow-up":"s-fu","RNR":"s-rnr","Switched off":"s-rnr","Temporarily out of service":"s-rnr","Incoming calls not received":"s-rnr","Call declined":"s-rnr","Invalid number":"s-bad","Not enquired":"s-bad","Age not valid":"s-bad","Interview scheduled":"s-iv","Call back":"s-break","Busy":"s-idle","New":"s-off"};return `<span class="pill ${m[s]||"s-off"}">${esc(s)}</span>`};
 /* ---------- login: light page, company switch (Aadhav ⇄ Crescora), gentle animation ---------- */
 (()=>{const st=document.createElement("style");st.textContent=`
 .lg2{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;padding:24px 16px;color-scheme:light;
@@ -764,7 +764,7 @@ td.note{max-width:260px;font-size:13px}
 </style>`);
 
 /* ---------- helpers ---------- */
-const CLOSED=["Converted","Not interested"];
+const CLOSED=["Converted","Not interested","Invalid number","Not enquired","Age not valid"];
 const day0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x.getTime()};
 // automatic notes written by the CRM (not typed by a person)
 const SYSNOTE=/^(Registration: |Added manually by |Edited by |Moved from |Copied from |Found with Apify)/;
@@ -954,7 +954,7 @@ function leadForm(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!
  <div class="row">${h("ne","Email",'<input id="ne" type="email" autocomplete="off">')}${h("nc","City",'<input id="nc">')}</div>
  <div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div>
  <label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off">
- <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'||this.value==='Converted'?'none':''"><option>New</option><option>Interested</option><option>Call back</option><option>Converted</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
+ <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=['New','Converted','Not interested','Invalid number','Not enquired','Age not valid'].includes(this.value)?'none':''">${STATUSES.map(x=>`<option>${x}</option>`).join("")}</select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
  <label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
  <label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p>
  <div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}
@@ -1602,10 +1602,10 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="
 /* Tracker moved to its own page: /tracker (separate from the CRM panels) */
 
 /* ---------- v15/v16: status dropdown on every lead + many recordings per lead ---------- */
-const QSTAT=["Converted","Interested","Follow-up","Call back","Busy","Not reachable","Not interested"];
+const QSTAT=["Converted","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested"];
 function convBtn(l){if(guest||!l||!l.id)return "";
  return `<select data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" title="Change status" style="min-height:42px;width:auto;max-width:170px;padding:4px 8px;font-weight:600;border-radius:12px;${l.status==="Converted"?"":"background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status==="Converted"?"✓ Converted":"✓ Convert / status"}</option>${QSTAT.filter(x=>x!==l.status).map(x=>`<option value="${x}">${x==="Converted"?"✓ Converted":x}</option>`).join("")}</select> `}
-function qsModal(id,st){const l=L(id);const needFu=!["Converted","Not interested"].includes(st);
+function qsModal(id,st){const l=L(id);const needFu=!CLOSED.includes(st);
  modal(`<h2 style="margin:0">${esc(st)} · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 10px;font-size:13px">${esc(l.phone)} · now ${esc(l.status)}</p>
  ${needFu?`<label for="qsfu">Next follow-up (date & time) <span class="req">*</span></label><input id="qsfu" type="datetime-local" value="${tomorrow11()}">`:""}
  <label for="qsnt">Note (optional)</label><textarea id="qsnt" rows="2" placeholder=""></textarea>
@@ -1647,6 +1647,9 @@ document.addEventListener("click",async e=>{const a=e.target.closest("[data-fope
  const fd=new FormData();[...f.files].forEach(x=>fd.append("files",x));a.disabled=true;a.textContent="Uploading…";
  try{const r=await fetch(`/api/leads/${encodeURIComponent(a.dataset.lead)}/files`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
   if(!r.ok){er(j.error||"Upload failed");a.disabled=false;a.textContent="📎 Attach";return}applyState(j.state);toast(j.msg);notesModal(a.dataset.lead)}catch(x){er("Upload failed – check your internet");a.disabled=false;a.textContent="📎 Attach"}},true);
+
+/* v18: colours for the extra call statuses */
+document.head.insertAdjacentHTML("beforeend",`<style>.s-rnr{background:light-dark(#fff1e0,#3a2a14);color:light-dark(#b45309,#fbbf77)}.s-bad{background:light-dark(#fde8e8,#3b1d1d);color:light-dark(#b91c1c,#fca5a5)}.s-iv{background:light-dark(#e0f2fe,#12324a);color:light-dark(#0369a1,#7dd3fc)}</style>`);
 }
 </script>
 </body>

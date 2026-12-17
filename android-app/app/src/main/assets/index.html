@@ -101,7 +101,7 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 "use strict";
 /* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
 const NATIVE = !!window.Android;
-const STATUSES = ["Interested","Follow-up","Call back","Busy","Not reachable","Not interested","Converted"];
+const STATUSES = ["Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"];
 const LEAVE_TYPES = ["Casual leave","Sick leave","Half day","Emergency leave"];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -125,7 +125,7 @@ const hm = t => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minut
 const pad2 = n => String(n).padStart(2, "0");
 const dmy = t => { const d = new Date(t); return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`; };
 const dmyS = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s || "—"); };
-const CLOSED = ["Converted", "Not interested"];
+const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid"];
 const lastNote = l => { const n = (l.notes || [])[(l.notes || []).length - 1]; return n ? n.text : ""; };
 const when = t => isToday(t) ? "Today " + hm(t) : (isToday(t - 864e5) ? "Tomorrow " + hm(t) : dmy(t) + ", " + hm(t));
 const dur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -234,7 +234,7 @@ function balance() { const y = String(new Date().getFullYear()), used = { casual
 function topBar(title, sub, back) {
   return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
 }
-const QS = ["Converted", "Interested", "Follow-up", "Call back", "Busy", "Not reachable", "Not interested"];
+const QS = ["Converted", "Interested", "Follow-up", "Call back", "RNR", "Busy", "Switched off", "Not reachable", "Temporarily out of service", "Incoming calls not received", "Call declined", "Invalid number", "Not enquired", "Age not valid", "Interview scheduled", "Not interested"];
 function qsSel(l) {
   return `<select class="qs" data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" style="margin-top:6px;min-height:36px;padding:4px 8px;font-size:13px;font-weight:700;border-radius:10px;width:auto;max-width:100%;${l.status === "Converted" ? "" : "background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status === "Converted" ? "✓ Converted" : "✓ Convert / status"}</option>${QS.filter(x => x !== l.status).map(x => `<option value="${x}">${x === "Converted" ? "✓ Converted" : x}</option>`).join("")}</select>`;
 }
@@ -458,9 +458,9 @@ document.addEventListener("click", async e => {
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
     case "savecall": return saveCall();
     case "addlead": sheet = { type: "addlead" }; return render();
-    case "savelead": { const er = m => { $("alerr").textContent = m; }, st = $("als").value, f = ["Interested", "Call back"].includes(st) ? ($("alf").value ? new Date($("alf").value).getTime() : null) : null;
+    case "savelead": { const er = m => { $("alerr").textContent = m; }, st = $("als").value, f = st !== "New" && !CLOSED.includes(st) ? ($("alf").value ? new Date($("alf").value).getTime() : null) : null;
       if (!digits($("alp").value).replace(/^(\+?91)/, "").match(/^[6-9]\d{9}$/)) return er("Enter a 10-digit mobile number");
-      if (["Interested", "Call back"].includes(st) && !f) return er("Pick the next follow-up date and time");
+      if (st !== "New" && !CLOSED.includes(st) && !f) return er("Pick the next follow-up date and time");
       const j = await act("addLead", { phone: $("alp").value, name: $("aln").value.trim(), email: $("ale").value.trim(), city: $("alc").value.trim(), req: $("alr").value.trim(), status: st, follow: f, note: $("alnt").value.trim(), source: "Manual" }, { err: er, noRender: true });
       if (j) { sheet = null; if (j.id) openLead = j.id; render(); } return; }
     case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = !CLOSED.includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
@@ -482,7 +482,7 @@ document.addEventListener("change", e => {
   if (e.target.dataset && e.target.dataset.qs) { const id = e.target.dataset.qs, st = e.target.value; e.target.value = ""; if (!st) return;
     if (st === "Converted") { if (!confirm("Mark " + (L(id) || {}).name + " as Converted?")) return; act("leadUpdate", { lead: id, status: "Converted", note: "Converted" }); return; }
     sheet = { type: "update", lead: id, status: st }; render(); return; }
-  if (e.target.id === "als") { const w = $("alfw"); if (w) w.style.display = ["Interested", "Call back"].includes(e.target.value) ? "" : "none"; return; }
+  if (e.target.id === "als") { const w = $("alfw"); if (w) w.style.display = e.target.value !== "New" && !CLOSED.includes(e.target.value) ? "" : "none"; return; }
   if (e.target.dataset && e.target.dataset.upcall && e.target.files[0]) { const f = e.target.files[0], id = e.target.dataset.upcall; sheet = null; render(); uploadRec(id, { file: f, name: f.name, size: f.size }); return; }
   if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
 });
@@ -542,7 +542,7 @@ function addLeadSheet() {
    <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
    <label for="alc">City</label><input id="alc" autocomplete="off">
    <label for="alr">Interested in / requirement</label><input id="alr" autocomplete="off">
-   <label for="als">Status</label><select id="als">${["New", "Interested", "Call back", "Converted"].map(x => `<option>${x}</option>`).join("")}</select>
+   <label for="als">Status</label><select id="als">${["New", ...STATUSES].map(x => `<option>${x}</option>`).join("")}</select>
    <div id="alfw" style="display:none"><label for="alf">Next follow-up <span class="req">*</span></label><input id="alf" type="datetime-local" value="${localDT(d.getTime())}"></div>
    <label for="alnt">Note</label><textarea id="alnt" rows="2"></textarea>
    <p class="err" id="alerr"></p><div class="row"><button class="pri" data-a="savelead" style="flex:2">Add lead</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;
