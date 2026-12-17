@@ -101,7 +101,8 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 "use strict";
 /* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
 const NATIVE = !!window.Android;
-const STATUSES = ["Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"];
+const ST_ALL = ["Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"], ST_CR = ["Call back","Interested","Follow-up","Not reachable","Junk","Discussion scheduled","Discussion done","Converted","Drop"];
+const STS = () => LIM() ? ST_CR : ST_ALL;
 const LEAVE_TYPES = ["Casual leave","Sick leave","Half day","Emergency leave"];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -125,7 +126,7 @@ const hm = t => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minut
 const pad2 = n => String(n).padStart(2, "0");
 const dmy = t => { const d = new Date(t); return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`; };
 const dmyS = s => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : String(s || "—"); };
-const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid"];
+const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid", "Junk", "Drop"];
 const lastNote = l => { const n = (l.notes || [])[(l.notes || []).length - 1]; return n ? n.text : ""; };
 const when = t => isToday(t) ? "Today " + hm(t) : (isToday(t - 864e5) ? "Tomorrow " + hm(t) : dmy(t) + ", " + hm(t));
 const dur = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -234,9 +235,9 @@ function balance() { const y = String(new Date().getFullYear()), used = { casual
 function topBar(title, sub, back) {
   return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
 }
-const QS = ["Converted", "Interested", "Follow-up", "Call back", "RNR", "Busy", "Switched off", "Not reachable", "Temporarily out of service", "Incoming calls not received", "Call declined", "Invalid number", "Not enquired", "Age not valid", "Interview scheduled", "Not interested"];
+const QSL = () => ["Converted", ...STS().filter(x => x !== "Converted")];
 function qsSel(l) {
-  return `<select class="qs" data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" style="margin-top:6px;min-height:36px;padding:4px 8px;font-size:13px;font-weight:700;border-radius:10px;width:auto;max-width:100%;${l.status === "Converted" ? "" : "background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status === "Converted" ? "✓ Converted" : "✓ Convert / status"}</option>${QS.filter(x => x !== l.status).map(x => `<option value="${x}">${x === "Converted" ? "✓ Converted" : x}</option>`).join("")}</select>`;
+  return `<select class="qs" data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" style="margin-top:6px;min-height:36px;padding:4px 8px;font-size:13px;font-weight:700;border-radius:10px;width:auto;max-width:100%;${l.status === "Converted" ? "" : "background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status === "Converted" ? "✓ Converted" : "✓ Convert / status"}</option>${QSL().filter(x => x !== l.status).map(x => `<option value="${x}">${x === "Converted" ? "✓ Converted" : x}</option>`).join("")}</select>`;
 }
 function leadRow(l, extra) {
   const n = lastNote(l);
@@ -315,7 +316,7 @@ function resultSheet() {
   const call = s.type === "call", fu = Date.now() + 864e5; const d = new Date(fu); d.setHours(11, 0, 0, 0);
   return `<div class="sheet" data-a="${call ? "" : "closesheet"}"><div><div class="handle"></div>
    <h2>${call ? "How did the call go?" : "Update lead"}</h2><p class="mute small" style="margin:2px 0 4px">${esc(l.name)} · ${esc(l.phone)}</p>
-   <label for="rs">Result</label><select id="rs">${(call ? STATUSES : ["New", ...STATUSES]).map(x => `<option ${x === (s.status || (call ? "Interested" : l.status)) ? "selected" : ""}>${x}</option>`).join("")}</select>
+   <label for="rs">Result</label><select id="rs">${(call ? STS() : ["New", ...STS()]).map(x => `<option ${x === (s.status || (call ? "Interested" : l.status)) ? "selected" : ""}>${x}</option>`).join("")}</select>
    <div id="rfw"><label for="rf">Next follow-up <span class="req">*</span></label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
    ${call ? `<label for="rd">Talk time (minutes : seconds)</label><div class="row"><input id="rdm" type="number" min="0" inputmode="numeric" value="${Math.floor((s.dur || 0) / 60)}" aria-label="Minutes"><input id="rds" type="number" min="0" max="59" inputmode="numeric" value="${(s.dur || 0) % 60}" aria-label="Seconds"></div><p class="mute small" style="margin:4px 0 0" id="rdsrc">${s.durSrc || "Enter the call length"}</p>` : ""}
    <label for="rn">Notes${call ? ' <span class="req">*</span>' : " (optional)"}</label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
@@ -542,7 +543,7 @@ function addLeadSheet() {
    <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
    <label for="alc">City</label><input id="alc" autocomplete="off">
    <label for="alr">Interested in / requirement</label><input id="alr" autocomplete="off">
-   <label for="als">Status</label><select id="als">${["New", ...STATUSES].map(x => `<option>${x}</option>`).join("")}</select>
+   <label for="als">Status</label><select id="als">${["New", ...STS()].map(x => `<option>${x}</option>`).join("")}</select>
    <div id="alfw" style="display:none"><label for="alf">Next follow-up <span class="req">*</span></label><input id="alf" type="datetime-local" value="${localDT(d.getTime())}"></div>
    <label for="alnt">Note</label><textarea id="alnt" rows="2"></textarea>
    <p class="err" id="alerr"></p><div class="row"><button class="pri" data-a="savelead" style="flex:2">Add lead</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;

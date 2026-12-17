@@ -130,7 +130,7 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:middle}tr.mi
 <div class="toast" id="toast"></div>
 <script>
 {
-const STATUSES=["New","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"];
+const ST_ALL=["New","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"],ST_CR=["New","Call back","Interested","Follow-up","Not reachable","Junk","Discussion scheduled","Discussion done","Converted","Drop"],STS=()=>LIM()?ST_CR:ST_ALL;
 const SOURCES=["Manual","Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","LinkedIn","Open source","Google","WhatsApp","Facebook","Instagram","Walk-in","Phone call","Referral","Website"];const nv=id=>{const e=document.getElementById(id);return e?e.value.trim():""};function leadForm_v1(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!=="Paused"),t=new Date(Date.now()+864e5);t.setHours(11,0,0,0);const dv=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,16),h=(id,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${id}">${lab}</label>${inner}</div>`;return `<h2>Add lead manually</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">For walk-ins, phone enquiries, referrals and other leads that don't come in by themselves.</p><div class="row">${h("nn","Customer name",'<input id="nn" autocomplete="off">')}${h("np","Phone *",'<input id="np" inputmode="tel" value="+91 " oninput="dupChk()">')}</div><p id="ndup" style="margin:4px 0 0;font-size:13px"></p><div class="row">${h("ne","Email",'<input id="ne" type="email" placeholder="name@example.com">')}${h("nc","City",'<input id="nc">')}</div><div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div><label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off"><div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Follow-up on</label><input id="nfu" type="datetime-local" value="${dv}"></div></div><label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select><label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}function dupChk_v1(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,"").slice(-10),l=p.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===p);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc((S.users.find(u=>u.id===l.assigned)||{}).name||""):""})`:""}function leadData_v1(){const st=nv("nst"),f=nv("nfu");return {name:nv("nn"),phone:nv("np"),email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -179,7 +179,7 @@ const close=()=>document.getElementById("modal").classList.remove("open");
 
 const STLBL={online:"Online",call:"On call",break:"On break",idle:"Idle",off:"Logged out"};
 const pill=s=>`<span class="pill s-${s||"off"}"><i class="dot"></i>${STLBL[s||"off"]}</span>`;
-const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Follow-up":"s-fu","RNR":"s-rnr","Switched off":"s-rnr","Temporarily out of service":"s-rnr","Incoming calls not received":"s-rnr","Call declined":"s-rnr","Invalid number":"s-bad","Not enquired":"s-bad","Age not valid":"s-bad","Interview scheduled":"s-iv","Call back":"s-break","Busy":"s-idle","New":"s-off"};return `<span class="pill ${m[s]||"s-off"}">${esc(s)}</span>`};
+const stPill=s=>{const m={"Converted":"s-online","Interested":"s-call","Follow-up":"s-fu","RNR":"s-rnr","Switched off":"s-rnr","Temporarily out of service":"s-rnr","Incoming calls not received":"s-rnr","Call declined":"s-rnr","Invalid number":"s-bad","Not enquired":"s-bad","Age not valid":"s-bad","Interview scheduled":"s-iv","Junk":"s-bad","Drop":"s-bad","Discussion scheduled":"s-iv","Discussion done":"s-call","Call back":"s-break","Busy":"s-idle","New":"s-off"};return `<span class="pill ${m[s]||"s-off"}">${esc(s)}</span>`};
 /* ---------- login: light page, company switch (Aadhav ⇄ Crescora), gentle animation ---------- */
 (()=>{const st=document.createElement("style");st.textContent=`
 .lg2{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;padding:24px 16px;color-scheme:light;
@@ -319,7 +319,7 @@ function leadsTable_v1(me){
  let ls=scope(me).filter(l=>(!F.q||(l.name+l.phone+l.city).toLowerCase().includes(F.q.toLowerCase()))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source));
  ls.sort((a,b)=>(a.follow||9e15)-(b.follow||9e15));
  return `<div class="filters"><input id="fq" placeholder="Search name, phone, city" value="${esc(F.q)}">
- <select id="fs"><option value="">All statuses</option>${STATUSES.map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
+ <select id="fs"><option value="">All statuses</option>${STS().map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
  ${canAssign?`<select id="fw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${F.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:"<span></span>"}
  <select id="fsrc"><option value="">All sources</option>${SOURCES.map(s=>`<option ${F.source===s?"selected":""}>${s}</option>`).join("")}</select>
  ${canAssign?'<div class="row" style="flex-wrap:nowrap"><button class="ghost" data-a="bulk">Upload</button><button class="pri" data-a="addlead">+ Add lead</button></div>':"<span></span>"}</div>
@@ -534,11 +534,11 @@ function leadDash_v1(me){const ls=scope(me),now=Date.now(),end=new Date();end.se
  const by=(f,list)=>{const m={};ls.forEach(l=>{const v=f(l);m[v]=(m[v]||0)+1});const mx=Math.max(1,...Object.values(m));return `<div class="bars">${list.filter(x=>m[x]).map(x=>`<div class="r"><span>${esc(x)}</span><span class="t"><i style="width:${m[x]/mx*100}%"></i></span><b style="text-align:right">${m[x]}</b></div>`).join("")||'<p class="mute">No leads yet</p>'}</div>`};
  const recent=[...ls].sort((a,b)=>b.created-a.created).slice(0,6);
  return `<div class="grid g4">${k.map(([l,n,r])=>`<div class="card kpi"><div class="n ${r&&n?"red":""}">${n}</div><div class="l">${l}</div></div>`).join("")}</div>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:18px"><div class="card"><h2>Leads by status</h2>${by(l=>l.status,STATUSES)}</div><div class="card"><h2>Leads by source</h2>${by(l=>l.source,SOURCES)}</div></div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:18px"><div class="card"><h2>Leads by status</h2>${by(l=>l.status,STS())}</div><div class="card"><h2>Leads by source</h2>${by(l=>l.source,SOURCES)}</div></div>
  <div class="card scroll" style="margin-top:18px"><div class="row" style="margin-bottom:8px"><h2>Latest leads</h2><span class="sp"></span><a href="#${me.role==="Sales Worker"?"my-leads":"leads"}" style="color:var(--blue);font-weight:600">All leads</a></div><table class="stack"><thead><tr><th>Lead</th><th>Phone / email</th><th>Source</th><th>Status</th><th>Next follow-up</th><th></th></tr></thead><tbody>
  ${recent.map(l=>`<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td><span style="white-space:nowrap">${esc(l.phone)}</span><br><span class="mute" style="font-size:12.5px">${esc(l.email||"—")}</span></td><td>${srcCell(l)}</td><td>${stPill(l.status)}</td><td class="${l.follow&&l.follow<now?"red":""}">${l.follow?fmtDT(l.follow):"—"}</td><td style="white-space:nowrap"><button class="pri" data-upd="${l.id}">Update</button> <a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a></td></tr>`).join("")||'<tr><td colspan="6" class="mute">No leads yet</td></tr>'}</tbody></table></div>`}
 function updModal_v1(id){const l=L(id),d=new Date(Date.now()+86400000);d.setHours(11,0,0,0);
- modal(`<h2>Update lead</h2><p class="mute">${esc(l.name)} · ${esc(l.phone)}</p><label for="us">Status</label><select id="us">${STATUSES.map(x=>`<option ${x===l.status?"selected":""}>${x}</option>`).join("")}</select>
+ modal(`<h2>Update lead</h2><p class="mute">${esc(l.name)} · ${esc(l.phone)}</p><label for="us">Status</label><select id="us">${STS().map(x=>`<option ${x===l.status?"selected":""}>${x}</option>`).join("")}</select>
  <div id="ufw2"><label for="uf">Next follow-up</label><input id="uf" type="datetime-local" value="${l.follow?new Date(l.follow-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T11:00`}"></div>
  <label for="un2">Note</label><textarea id="un2" rows="3" placeholder="What did the customer say?"></textarea><p id="uerr3" class="red" style="min-height:18px;margin:6px 0"></p>
  <div class="row"><button class="pri" data-a="saveupd" data-id="${id}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`);
@@ -613,7 +613,7 @@ function startCall(id){
 function afterCall_v1(id,secs,t0){
  clearInterval(callT);callT=null;const l=L(id);
  modal(`<h2>Update: ${esc(l.name)}</h2><p class="mute">Call time ${dur(secs)}. Status and note are required.</p>
- <label for="ust">Status</label><select id="ust">${STATUSES.filter(s=>s!=="New").map(s=>`<option>${s}</option>`).join("")}</select>
+ <label for="ust">Status</label><select id="ust">${STS().filter(s=>s!=="New").map(s=>`<option>${s}</option>`).join("")}</select>
  <div id="ufw"><label for="ufd">Next call date and time</label><input id="ufd" type="datetime-local"></div>
  <label for="unote">Note</label><textarea id="unote" rows="3" placeholder="What did the customer say?"></textarea>
  <label for="urec">Call recording (from the phone)</label><input id="urec" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus">
@@ -764,7 +764,7 @@ td.note{max-width:260px;font-size:13px}
 </style>`);
 
 /* ---------- helpers ---------- */
-const CLOSED=["Converted","Not interested","Invalid number","Not enquired","Age not valid"];
+const CLOSED=["Converted","Not interested","Invalid number","Not enquired","Age not valid","Junk","Drop"];
 const day0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x.getTime()};
 // automatic notes written by the CRM (not typed by a person)
 const SYSNOTE=/^(Registration: |Added manually by |Edited by |Moved from |Copied from |Found with Apify)/;
@@ -841,7 +841,7 @@ function leadDash(me){const ls=scope(me),now=Date.now(),t0=day0(now),t1=t0+86400
  const by=(f,list,key)=>{const m={};ls.forEach(l=>{const v=f(l);m[v]=(m[v]||0)+1});const mx=Math.max(1,...Object.values(m));return `<div class="bars">${list.filter(x=>m[x]).map(x=>`<div class="r" data-go="${lp}" data-f='${esc(JSON.stringify(key==="status"?{status:x}:{}))}'><span>${esc(x)}</span><span class="t"><i style="width:${m[x]/mx*100}%"></i></span><b style="text-align:right">${m[x]}</b></div>`).join("")||'<p class="mute">No leads yet</p>'}</div>`};
  const recent=[...ls].sort((a,b)=>b.created-a.created).slice(0,6);
  return `${pwBanner(me)}<div class="grid g4">${[kbox("Total leads",ls.length,lp),kbox("New",cnt("New"),"new-leads"),kbox("Follow-ups today",ls.filter(l=>l.follow&&l.follow>=Math.max(t0,0)&&l.follow<t1&&l.follow>=now).length,"followups",{fu:"today"}),kbox("Overdue",ls.filter(l=>l.follow&&l.follow<now).length,"followups",{fu:"overdue"},1),kbox("Converted",cv,lp,{status:"Converted"}),kbox("Conversion",called?Math.round(cv/called*100)+"%":"0%",lp,{status:"Converted"})].join("")}</div>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:18px"><div class="card"><h2>Leads by status</h2>${by(l=>l.status,STATUSES,"status")}</div><div class="card"><h2>Leads by source</h2>${by(l=>l.source,SOURCES,"source")}</div></div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:18px"><div class="card"><h2>Leads by status</h2>${by(l=>l.status,STS(),"status")}</div><div class="card"><h2>Leads by source</h2>${by(l=>l.source,SOURCES,"source")}</div></div>
  <div class="card scroll" style="margin-top:18px"><div class="row" style="margin-bottom:8px"><h2>Latest leads</h2><span class="sp"></span><a href="#${lp}" style="color:var(--blue);font-weight:600">All leads</a></div><table class="stack"><thead><tr><th>Lead</th><th>Phone</th><th>Email</th><th>Source</th><th>Status</th><th>Next follow-up</th><th>Last note</th><th></th></tr></thead><tbody>
  ${recent.map(l=>`<tr><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${srcCell(l)}</td><td>${stPill(l.status)}</td><td>${fuCell(l)}</td><td class="note">${noteCell(l)}</td><td style="white-space:nowrap"><button class="pri" data-upd="${l.id}">Update</button> <a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a></td></tr>`).join("")||'<tr><td colspan="8" class="mute">No leads yet</td></tr>'}</tbody></table></div>`}
 
@@ -852,7 +852,7 @@ function leadsTable(me){
  if(F.from||F.to){const a=F.from?new Date(F.from+"T00:00").getTime():0,z=F.to?new Date(F.to+"T23:59:59").getTime():9e15,k=F.dk==="follow"?"follow":"created";ls=ls.filter(l=>l[k]&&l[k]>=a&&l[k]<=z)}
  ls.sort((a,b)=>(a.follow||9e15)-(b.follow||9e15));
  return `<div class="filters"><input id="fq" placeholder="Search name, phone, email, city" value="${esc(F.q)}">
- <select id="fs"><option value="">All statuses</option>${STATUSES.map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
+ <select id="fs"><option value="">All statuses</option>${STS().map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
  ${canAssign?`<select id="fw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${F.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:"<span></span>"}
  <select id="fsrc"><option value="">All sources</option>${SOURCES.map(s=>`<option ${F.source===s?"selected":""}>${s}</option>`).join("")}</select>
  <div class="row" style="flex-wrap:nowrap"><button class="ghost" data-x="csv" data-kind="leads">⬇ CSV</button>${canAssign?'<button class="ghost" data-a="bulk">Upload</button><button class="pri" data-a="addlead">+ Add lead</button>':""}</div></div>
@@ -880,7 +880,7 @@ function fuList(me){const now=Date.now(),t1=day0(now)+86400000;let ls=scope(me).
 VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["overdue","Overdue",1],["today","Today"],["upcoming","Upcoming"],["all","All follow-ups"]];
  return `<div class="tabs2">${T.map(([k,t,r])=>`<div class="card kpi ${FF.tab===k?"on":""}" data-x="futab" data-k="${k}" role="button" tabindex="0"><div class="n ${r&&g[k].length?"red":""}">${g[k].length}</div><div class="l">${t}</div></div>`).join("")}</div>
  <div class="filters" style="grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto"><input id="ffq" placeholder="Search name, phone, email, city" value="${esc(FF.q)}">
- <select id="ffs"><option value="">All statuses</option>${STATUSES.filter(s=>!CLOSED.includes(s)).map(s=>`<option ${FF.status===s?"selected":""}>${s}</option>`).join("")}</select>
+ <select id="ffs"><option value="">All statuses</option>${STS().filter(s=>!CLOSED.includes(s)).map(s=>`<option ${FF.status===s?"selected":""}>${s}</option>`).join("")}</select>
  ${wk?"<span></span>":`<select id="ffw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${FF.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`}
  <input id="fffrom" type="date" value="${esc(FF.from)}" title="From date" aria-label="From date"><input id="ffto" type="date" value="${esc(FF.to)}" title="To date" aria-label="To date">
  <button class="ghost" data-x="csv" data-kind="followups">⬇ CSV</button></div>
@@ -922,7 +922,7 @@ function csvDownload(kind){const from=val("cfrom"),to=val("cto");if(from&&to&&fr
 function afterCall(id,secs,t0){
  clearInterval(callT);callT=null;const l=L(id);
  modal(`<h2>Update: ${esc(l.name)}</h2><p class="mute">Call time ${dur(secs)}. <span class="req">*</span> = required.</p>
- <label for="ust">Status <span class="req">*</span></label><select id="ust">${STATUSES.filter(s=>s!=="New").map(s=>`<option>${s}</option>`).join("")}</select>
+ <label for="ust">Status <span class="req">*</span></label><select id="ust">${STS().filter(s=>s!=="New").map(s=>`<option>${s}</option>`).join("")}</select>
  <div id="ufw"><label for="ufd">Next follow-up date and time <span class="req">*</span></label><input id="ufd" type="datetime-local" value="${tomorrow11()}"></div>
  <label for="unote">Notes <span class="req">*</span></label><textarea id="unote" rows="3" placeholder="What did the customer say?"></textarea>
  <label for="urec">Call recording (from the phone)</label><input id="urec" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus">
@@ -938,7 +938,7 @@ async function saveCall(id,secs,t0,btn){
  const j=await api("callSave",{lead:id,dur:secs,t0,status:st,note,follow:CLOSED.includes(st)?null:new Date(fd).getTime()},{keepModal:true,silent:true,err:m=>{err.textContent=m;btn.disabled=false}});
  if(!j)return;close();if(file)await uploadRec(j.callId,file);else toast("Saved – recording marked missing")}
 function updModal(id){const l=L(id);
- modal(`<h2>Update lead</h2><p class="mute">${esc(l.name)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""}</p><label for="us">Status <span class="req">*</span></label><select id="us">${STATUSES.map(x=>`<option ${x===l.status?"selected":""}>${x}</option>`).join("")}</select>
+ modal(`<h2>Update lead</h2><p class="mute">${esc(l.name)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""}</p><label for="us">Status <span class="req">*</span></label><select id="us">${STS().map(x=>`<option ${x===l.status?"selected":""}>${x}</option>`).join("")}</select>
  <div id="ufw2"><label for="uf">Next follow-up <span class="req">*</span></label><input id="uf" type="datetime-local" value="${l.follow&&l.follow>Date.now()?toLocalDT(l.follow):tomorrow11()}"></div>
  <label for="un2">Notes <span class="req">*</span></label><textarea id="un2" rows="3" placeholder="What did the customer say?"></textarea><p id="uerr3" class="red" style="min-height:18px;margin:6px 0"></p>
  <div class="row"><button class="pri" data-x="saveupd2" data-id="${id}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`);
@@ -954,7 +954,7 @@ function leadForm(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!
  <div class="row">${h("ne","Email",'<input id="ne" type="email" autocomplete="off">')}${h("nc","City",'<input id="nc">')}</div>
  <div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div>
  <label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off">
- <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=['New','Converted','Not interested','Invalid number','Not enquired','Age not valid'].includes(this.value)?'none':''">${STATUSES.map(x=>`<option>${x}</option>`).join("")}</select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
+ <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=['New','Converted','Not interested','Invalid number','Not enquired','Age not valid','Junk','Drop'].includes(this.value)?'none':''">${STS().map(x=>`<option>${x}</option>`).join("")}</select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
  <label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
  <label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p>
  <div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}
@@ -1604,7 +1604,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="
 /* ---------- v15/v16: status dropdown on every lead + many recordings per lead ---------- */
 const QSTAT=["Converted","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested"];
 function convBtn(l){if(guest||!l||!l.id)return "";
- return `<select data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" title="Change status" style="min-height:42px;width:auto;max-width:170px;padding:4px 8px;font-weight:600;border-radius:12px;${l.status==="Converted"?"":"background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status==="Converted"?"✓ Converted":"✓ Convert / status"}</option>${QSTAT.filter(x=>x!==l.status).map(x=>`<option value="${x}">${x==="Converted"?"✓ Converted":x}</option>`).join("")}</select> `}
+ return `<select data-qs="${esc(l.id)}" aria-label="Change status of ${esc(l.name)}" title="Change status" style="min-height:42px;width:auto;max-width:170px;padding:4px 8px;font-weight:600;border-radius:12px;${l.status==="Converted"?"":"background:#16a34a;color:#fff;border-color:#16a34a"}"><option value="">${l.status==="Converted"?"✓ Converted":"✓ Convert / status"}</option>${["Converted",...STS().filter(x=>x!=="New"&&x!=="Converted")].filter(x=>x!==l.status).map(x=>`<option value="${x}">${x==="Converted"?"✓ Converted":x}</option>`).join("")}</select> `}
 function qsModal(id,st){const l=L(id);const needFu=!CLOSED.includes(st);
  modal(`<h2 style="margin:0">${esc(st)} · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 10px;font-size:13px">${esc(l.phone)} · now ${esc(l.status)}</p>
  ${needFu?`<label for="qsfu">Next follow-up (date & time) <span class="req">*</span></label><input id="qsfu" type="datetime-local" value="${tomorrow11()}">`:""}

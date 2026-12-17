@@ -27,7 +27,9 @@ function mobile(p) {
 }
 const PHONE_MSG = "Enter a valid 10-digit mobile number (numbers only, starting with 6, 7, 8 or 9)";
 // Follow-up is needed for every status except a closed lead
-const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid"];
+const CR_STATUSES = ["New", "Call back", "Interested", "Follow-up", "Not reachable", "Junk", "Discussion scheduled", "Discussion done", "Converted", "Drop"];
+const okStatus = (ctx, st) => (ctx.limited ? CR_STATUSES : STATUSES).includes(st);
+const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid", "Junk", "Drop"];
 function followFor(status, f) {
   if (CLOSED.includes(status)) return null;
   const fu = +f || 0;
@@ -301,7 +303,7 @@ const A = {
     const phone = mobile(d.phone); need(phone, PHONE_MSG);
     need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
-    const st = STATUSES.includes(d.status) ? d.status : "New";
+    const st = okStatus(ctx, d.status) ? d.status : "New";
     const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
@@ -385,7 +387,7 @@ const A = {
   },
   leadUpdate(ctx, d) {
     const l = leadFor(ctx, d.lead);
-    need(STATUSES.includes(d.status), "Pick a status");
+    need(okStatus(ctx, d.status), "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
     const fu = followFor(d.status, d.follow);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
@@ -405,7 +407,7 @@ const A = {
   callSave(ctx, d) {
     mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager", "Admin");
     const l = leadFor(ctx, d.lead);
-    need(STATUSES.includes(d.status) && d.status !== "New", "Pick a status");
+    need(okStatus(ctx, d.status) && d.status !== "New", "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
     const fu = followFor(d.status, d.follow);
     const dur = Math.max(0, Math.min(6 * 3600, Math.round(+d.dur || 0)));
