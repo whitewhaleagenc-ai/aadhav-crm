@@ -290,6 +290,7 @@ function meView() {
     <div class="row"><div><label for="lvf">From</label><input id="lvf" type="date" value="${ymd(Date.now() + 864e5)}"></div><div><label for="lvto">To</label><input id="lvto" type="date" value="${ymd(Date.now() + 864e5)}"></div></div>
     <label for="lvr">Reason</label><input id="lvr" placeholder="Short reason"><p class="err" id="lverr"></p><button class="pri wide" data-a="leave">Apply for leave</button>
     ${lv.length ? `<div class="secttl" style="margin-top:16px">My requests</div>${lv.map(l => `<div class="note"><div class="between"><b>${esc(l.type)}</b>${chip(l.status === "Approved" ? "Converted" : l.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(l.status) + "<")}</div><small>${dmyS(l.from)}${l.to !== l.from ? " → " + dmyS(l.to) : ""} · ${esc(l.reason || "")}${l.remark ? " · " + esc(l.remark) : ""}</small></div>`).join("")}` : ""}</div>`}
+   ${recCard()}
    <div class="card"><h2>Change password</h2><p class="mute small" style="margin:4px 0 0">Your new password starts working after your admin or manager approves it. Keep using the old one until then.</p>${(() => { const r = (S.pwreqs || []).find(x => x.u === S.me); return r ? `<p class="small" style="margin:8px 0 0">Last request: ${chip(r.status === "Approved" ? "Converted" : r.status === "Rejected" ? "Not interested" : "Call back").replace(/>[^<]+</, ">" + esc(r.status) + "<")} <span class="mute">${dmy(r.t)}, ${hm(r.t)}${r.byName ? " · by " + esc(r.byName) : ""}</span></p>` : ""; })()}<label for="pold">Current password</label><input id="pold" type="password"><label for="pnew">New password</label><input id="pnew" type="password"><p class="err" id="pperr"></p><button class="ghost wide" data-a="pass">Send for approval</button></div>
    <div class="card"><div class="mute small">Connected to <b>${esc(cfg.demo ? "Demo (sample data)" : base().replace(/^https?:\/\//, ""))}</b>${NATIVE ? " · app " + esc(Android.version()) : ""}</div><button class="warn wide" style="margin-top:12px" data-a="logout">Log out</button></div></main>`;
 }
@@ -320,12 +321,29 @@ function resultSheet() {
    <div id="rfw"><label for="rf">Next follow-up <span class="req">*</span></label><input id="rf" type="datetime-local" value="${localDT(l.follow && l.follow > Date.now() ? l.follow : d.getTime())}"></div>
    ${call ? `<label for="rd">Talk time (minutes : seconds)</label><div class="row"><input id="rdm" type="number" min="0" inputmode="numeric" value="${Math.floor((s.dur || 0) / 60)}" aria-label="Minutes"><input id="rds" type="number" min="0" max="59" inputmode="numeric" value="${(s.dur || 0) % 60}" aria-label="Seconds"></div><p class="mute small" style="margin:4px 0 0" id="rdsrc">${s.durSrc || "Enter the call length"}</p>` : ""}
    <label for="rn">Notes${call ? ' <span class="req">*</span>' : " (optional)"}</label><textarea id="rn" rows="2" placeholder="What did the customer say?"></textarea>
-   ${call && !LIM() ? `<label>Call recording</label><div class="rec" id="recbox">${recBox()}</div>` : ""}
+   ${call ? `<label>Call recording</label><div class="rec" id="recbox">${recBox()}</div>${recHint()}` : ""}
    <p class="err" id="rerr"></p><div class="row"><button class="pri" data-a="${call ? "savecall" : "saveupdate"}" style="flex:2">Save</button><button class="ghost" data-a="closesheet">${call ? "Skip" : "Cancel"}</button></div></div></div>`;
 }
+/* ---------- in-app call recording ---------- */
+function recState() { if (!NATIVE) return null; try { return JSON.parse(Android.recStatus() || "{}"); } catch (e) { return null; } }
+function recReady() { const r = recState(); return !!(r && r.acc && r.mic); }
+function recHint() { if (!NATIVE || recPick) return ""; const r = recState(); if (!r || (r.acc && r.mic)) return "";
+  return `<p class="mute small" style="margin:6px 0 0">Tip: turn on <b>Call recording</b> in the Me tab and the app records your calls itself.</p>`; }
+function recCard() {
+  if (!NATIVE) return "";
+  const r = recState(); if (!r || r.acc === undefined) return `<div class="card"><h2>Call recording</h2><p class="mute small" style="margin:4px 0 0">Update the app to record calls inside it.</p></div>`;
+  const ok = r.acc && r.mic, step = (done, txt, btn) => `<div class="between" style="gap:10px;margin-top:10px"><span>${done ? "✅" : "⬜"} ${txt}</span>${done ? "" : btn}</div>`;
+  return `<div class="card"><div class="between"><h2>Call recording</h2>${chip(ok ? "Converted" : "Call back").replace(/>[^<]+</, ">" + (ok ? "On" : "Off") + "<")}</div>
+   <p class="mute small" style="margin:4px 0 0">${ok ? "Calls you make with 📞 Call in this app are recorded and attached to the lead when you save the call." : "Turn this on once so the app records calls made from it – useful on phones (like Moto) where the phone's own recordings can't be read."}</p>
+   ${step(r.mic && r.phone, "Allow microphone and phone", `<button class="ghost" style="flex:none;min-height:38px;padding:4px 12px;font-size:13px" data-a="recperm">Allow</button>`)}
+   ${step(r.acc, "Turn on <b>Aadhav CRM call recording</b> in Accessibility", `<button class="pri" style="flex:none;min-height:38px;padding:4px 12px;font-size:13px" data-a="recacc">Open</button>`)}
+   ${r.acc ? "" : `<p class="mute small" style="margin:8px 0 0">In Settings open <b>Accessibility</b> → <b>Installed apps</b> (or Downloaded apps) → <b>Aadhav CRM call recording</b> → turn it on. Android shows a warning – it's expected; the app reads nothing on your screen.</p>`}
+   ${ok ? `<p class="mute small" style="margin:8px 0 0">Tip: put the call on speaker so the customer's voice is clear. Tell customers the call may be recorded.</p>` : ""}</div>`;
+}
+window.onRecStatus = () => { if (tab === "me" && !sheet && !openLead) render(); };
 function recBox() {
   const r = recPick;
-  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}</div>
+  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.own ? "recorded by the app" : r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}</div>
    ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">Choose<input id="rfile" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
 }
 function callSheet() {
@@ -402,7 +420,7 @@ async function saveCall() {
   if (!CLOSED.includes(status) && !follow) return err("Next follow-up date and time is required");
   if (follow && follow < Date.now() - 300000) return err("The next follow-up must be in the future");
   const s = sheet, rec = recPick, lead = s.lead;
-  if (LIM()) { const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); render(); } return; }
+  if (LIM()) { const t0 = pend ? pend.t0 : Date.now(); const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); recPick = null; render(); if (rec) uploadLeadRec(lead, rec, t0); } return; }
   const j = await act("callSave", { lead, dur: durS, t0: pend ? pend.t0 : Date.now(), status, note, follow }, { err, noRender: true });
   if (!j) return;
   sheet = null; pend = null; store.set("pend", null); recPick = null; render();
@@ -415,6 +433,14 @@ function uploadRec(callId, rec) {
   const url = base() + "/api/calls/" + encodeURIComponent(callId) + "/recording";
   if (rec.uri && NATIVE) { Android.upload(url, cfg.token, rec.uri, rec.name || "recording.m4a"); return; }
   const fd = new FormData(); fd.append("file", rec.file, rec.name);
+  fetch(url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd }).then(r => r.json().then(j => [r.ok, j])).then(([ok, j]) => window.onUpload(ok, ok ? (j.msg || "Recording uploaded") : (j.error || "Upload failed"))).catch(() => window.onUpload(false, "Upload failed – check your internet"));
+}
+function uploadLeadRec(lead, rec, t) {   // Crescora: recording goes on the lead (no call row)
+  if (cfg.demo) return toast("Recording uploaded (demo)");
+  toast("Uploading recording…");
+  const url = base() + "/api/leads/" + encodeURIComponent(lead) + "/recordings";
+  if (rec.uri && NATIVE) { try { Android.uploadLead(url, cfg.token, rec.uri, rec.name || "recording.m4a", t); return; } catch (e) { return toast("Update the app to upload this recording"); } }
+  const fd = new FormData(); fd.append("files", rec.file, rec.name); fd.append("t", t);
   fetch(url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd }).then(r => r.json().then(j => [r.ok, j])).then(([ok, j]) => window.onUpload(ok, ok ? (j.msg || "Recording uploaded") : (j.error || "Upload failed"))).catch(() => window.onUpload(false, "Upload failed – check your internet"));
 }
 async function multiRec(lead, files) {
@@ -469,6 +495,8 @@ document.addEventListener("click", async e => {
       const j = await act("leadUpdate", { lead: sheet.lead, status: st, note: note || ("Status: " + st), follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
+    case "recperm": try { Android.askRecPermissions(); } catch (e) {} return;
+    case "recacc": try { Android.openAccessibility(); } catch (e) {} return;
     case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
     case "pass": return act("passwordChange", { old: $("pold").value, password: $("pnew").value }, { err: m => { $("pperr").textContent = m; } });
     case "logout": sheet = { type: "logout" }; return render();

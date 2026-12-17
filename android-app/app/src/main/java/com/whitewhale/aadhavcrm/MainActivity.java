@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.provider.CallLog;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -224,6 +225,7 @@ public class MainActivity extends Activity {
 
     private void doDial(String phone) {
         Uri tel = Uri.parse("tel:" + phone);
+        if (RecService.ready(this)) RecService.arm(this, phone);   // record this call in the app
         try {
             startActivity(new Intent(has(Manifest.permission.CALL_PHONE) ? Intent.ACTION_CALL : Intent.ACTION_DIAL, tel));
         } catch (Exception e) {
@@ -260,12 +262,13 @@ public class MainActivity extends Activity {
 
     /** Newest audio file added since `since` (ms), preferring call-recording folders. JSON {uri,name,size} or "". */
     private String latestRecording(long since) {
-        if (!has(audioPermission())) return "";
+        if (!has(audioPermission())) return ownRecording(since);
         Uri base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         String folderCol = Build.VERSION.SDK_INT >= 29 ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA;
         String[] cols = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, folderCol};
         long id = -1, size = 0;
         String name = null;
+        boolean found = false;
         try (Cursor c = getContentResolver().query(base, cols, MediaStore.MediaColumns.DATE_ADDED + ">=?",
                 new String[]{String.valueOf(since / 1000 - 30)}, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
             if (c == null) return "";
@@ -277,12 +280,13 @@ public class MainActivity extends Activity {
                     id = c.getLong(0);
                     name = n;
                     size = c.getLong(2);
-                    if (callish) break;
+                    if (callish) { found = true; break; }
                 }
             }
         } catch (Exception e) {
-            return "";
+            return ownRecording(since);
         }
+        if (!found) { String own = ownRecording(since); if (!own.isEmpty()) return own; }   // phone saved nothing – use the app's recording
         if (id == -1) return "";
         try {
             JSONObject o = new JSONObject();
@@ -295,6 +299,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The recording the app made itself (RecService), as JSON {uri,name,size,own}, or "". */
+    private String ownRecording(long since) {
+        File f = RecService.latest(this, since);
+        if (f == null) return "";
+        try {
+            JSONObject o = new JSONObject();
+            o.put("uri", Uri.fromFile(f).toString());
+            o.put("name", f.getName());
+            o.put("size", f.length());
+            o.put("own", true);
+            return o.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** {acc, mic, phone}: Accessibility service on, microphone allowed, call state allowed. */
+    private String recStatus() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("acc", CallAccess.isOn(this));
+            o.put("mic", has(Manifest.permission.RECORD_AUDIO));
+            o.put("phone", has(Manifest.permission.READ_PHONE_STATE));
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private void askRecPerms() {
+        List<String> missing = new ArrayList<>();
+        if (!has(Manifest.permission.RECORD_AUDIO)) missing.add(Manifest.permission.RECORD_AUDIO);
+        if (!has(Manifest.permission.READ_PHONE_STATE)) missing.add(Manifest.permission.READ_PHONE_STATE);
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) missing.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), REQ_PERMS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        js("window.onRecStatus&&window.onRecStatus()");
+    }
+
     private static String readAll(InputStream in) throws IOException {
         if (in == null) return "";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -305,7 +352,7 @@ public class MainActivity extends Activity {
         return out.toString("UTF-8");
     }
 
-    private void doUpload(String url, String token, String uriText, String name) {
+    private void doUpload(String url, String token, String uriText, String name, String field, long t) {
         boolean ok = false;
         String msg;
         HttpURLConnection conn = null;
@@ -325,7 +372,8 @@ public class MainActivity extends Activity {
             String safeName = name.replaceAll("[\"\\r\\n]", "_");
             try (OutputStream out = conn.getOutputStream(); InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Can't open the recording");
-                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + safeName
+                if (t > 0) out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"t\"\r\n\r\n" + t + "\r\n").getBytes("UTF-8"));
+                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\"" + safeName
                         + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes("UTF-8"));
                 byte[] buf = new byte[64 * 1024];
                 int n;
@@ -349,7 +397,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface
         public String version() {
-            return "1.13";
+            return "1.14";
         }
 
         @JavascriptInterface
@@ -378,8 +426,35 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String recStatus() {
+            return MainActivity.this.recStatus();
+        }
+
+        @JavascriptInterface
+        public void askRecPermissions() {
+            runOnUiThread(MainActivity.this::askRecPerms);
+        }
+
+        @JavascriptInterface
+        public void openAccessibility() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                } catch (Exception e) {
+                    js("window.toast&&toast('Open Settings → Accessibility on your phone')");
+                }
+            });
+        }
+
+        /** Upload to the lead's recordings (Crescora: no call row). Field "files", time `t`. */
+        @JavascriptInterface
+        public void uploadLead(final String url, final String token, final String uri, final String name, final long t) {
+            new Thread(() -> doUpload(url, token, uri, name, "files", t)).start();
+        }
+
+        @JavascriptInterface
         public void upload(final String url, final String token, final String uri, final String name) {
-            new Thread(() -> doUpload(url, token, uri, name)).start();
+            new Thread(() -> doUpload(url, token, uri, name, "file", 0)).start();
         }
     }
 }

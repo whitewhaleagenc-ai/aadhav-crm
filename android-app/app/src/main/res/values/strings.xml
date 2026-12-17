@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="call_access_label">Aadhav CRM call recording</string>
+    <string name="call_access_desc">Lets Aadhav CRM record the calls you make from the app, so the recording is attached to the lead. It does not read your screen.</string>
+</resources>
