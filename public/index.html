@@ -787,10 +787,10 @@ const pwPending=me=>(S.pwreqs||[]).filter(r=>r.status==="Pending"&&r.u!==S.me&&(
 
 /* ---------- clickable dashboard: data-go + filters ---------- */
 let CF={day:"",missing:false,worker:""};
-let FF={tab:"all",q:"",status:"",worker:"",from:"",to:""};
+let FF={tab:"all",sec:"Follow-up",q:"",status:"",worker:"",from:"",to:""};
 function goTo(go,f){f=f||{};
  if(go==="leads"||go==="my-leads")F={q:"",status:f.status||"",worker:"",source:""};
- if(go==="followups")FF={tab:f.fu||"all",q:"",status:"",worker:"",from:"",to:""};
+ if(go==="followups")FF={tab:f.fu||"all",sec:f.sec||(f.fu?"All":"Follow-up"),q:"",status:"",worker:"",from:"",to:""};
  if(go==="calls"||go==="my-day")CF={day:f.day||"",missing:!!f.missing,worker:""};
  if(f.user){calUser=f.user;calMonth=0}
  if(location.hash.slice(1)===go){view=go;render();scrollTo(0,0)}else location.hash=go}
@@ -872,21 +872,26 @@ VIEWS["new-leads"]=me=>{const ls=newLeads(me),can=me.role!=="Sales Worker"&&!gue
  ${can?`<td><select data-assign="${l.id}">${workers().map(w=>`<option value="${w.id}" ${l.assigned===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select></td>`:""}<td style="white-space:nowrap">${LIM()?`<button class="pri" data-upd="${l.id}">Update</button> ${convBtn(l)}${regBtn(l)}`:!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> ${convBtn(l)}${regBtn(l)}`:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("lead",l.id,l.name)}</td></tr>`).join("")||'<tr><td colspan="9" class="mute">No new leads right now</td></tr>'}</tbody></table></div>`};
 
 /* ---------- Follow-ups page (same for Aadhav and connected companies) ---------- */
-function fuList(me){const now=Date.now(),t1=day0(now)+86400000;let ls=scope(me).filter(l=>l.follow);
+/* Crescora: one section per status (Follow-up, Call back, Interested …); a lead moves section when its status changes */
+const FU_SECS=()=>["Follow-up",...ST_CR.filter(s=>s!=="New"&&s!=="Follow-up"&&!CLOSED.includes(s)),"Converted","All"];
+function fuSecLeads(me,sec){const a=scope(me);return sec==="All"?a.filter(l=>l.follow):sec==="Converted"?a.filter(l=>l.status==="Converted"):a.filter(l=>l.status===sec&&l.follow)}
+function fuList(me){const now=Date.now(),t1=day0(now)+86400000;const sec=LIM()?(FF.sec||"Follow-up"):"All";let ls=LIM()?fuSecLeads(me,sec):scope(me).filter(l=>l.follow);
+ if(sec==="Converted")return {g:{overdue:[],today:[],upcoming:[],all:ls},list:ls.filter(l=>!FF.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(FF.q.toLowerCase())).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0))};
  const g={overdue:ls.filter(l=>l.follow<now),today:ls.filter(l=>l.follow>=now&&l.follow<t1),upcoming:ls.filter(l=>l.follow>=t1),all:ls};
  let list=g[FF.tab]||ls;
  list=list.filter(l=>(!FF.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(FF.q.toLowerCase()))&&(!FF.status||l.status===FF.status)&&(!FF.worker||l.assigned===FF.worker)&&(!FF.from||l.follow>=day0(FF.from+"T12:00"))&&(!FF.to||l.follow<day0(FF.to+"T12:00")+86400000));
- return {g,list:list.sort((a,b)=>a.follow-b.follow)}}
-VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["overdue","Overdue",1],["today","Today"],["upcoming","Upcoming"],["all","All follow-ups"]];
- return `<div class="tabs2">${T.map(([k,t,r])=>`<div class="card kpi ${FF.tab===k?"on":""}" data-x="futab" data-k="${k}" role="button" tabindex="0"><div class="n ${r&&g[k].length?"red":""}">${g[k].length}</div><div class="l">${t}</div></div>`).join("")}</div>
+ return {g,list:list.sort((a,b)=>(a.follow||0)-(b.follow||0))}}
+VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["overdue","Overdue",1],["today","Today"],["upcoming","Upcoming"],["all","All follow-ups"]],conv=LIM()&&FF.sec==="Converted";
+ const secBar=LIM()?`<div class="fusec" role="tablist" aria-label="Follow-up sections">${FU_SECS().map(k=>`<button type="button" role="tab" aria-selected="${FF.sec===k}" class="${FF.sec===k?"on":""}" data-x="fusec" data-k="${k}">${esc(k)} <span>${fuSecLeads(me,k).length}</span></button>`).join("")}</div>`:"";
+ return `${secBar}${conv?"":`<div class="tabs2">${T.map(([k,t,r])=>`<div class="card kpi ${FF.tab===k?"on":""}" data-x="futab" data-k="${k}" role="button" tabindex="0"><div class="n ${r&&g[k].length?"red":""}">${g[k].length}</div><div class="l">${t}</div></div>`).join("")}</div>`}
  <div class="filters" style="grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto"><input id="ffq" placeholder="Search name, phone, email, city" value="${esc(FF.q)}">
- <select id="ffs"><option value="">All statuses</option>${STS().filter(s=>!CLOSED.includes(s)).map(s=>`<option ${FF.status===s?"selected":""}>${s}</option>`).join("")}</select>
+ ${LIM()?"<span></span>":`<select id="ffs"><option value="">All statuses</option>${STS().filter(s=>!CLOSED.includes(s)).map(s=>`<option ${FF.status===s?"selected":""}>${s}</option>`).join("")}</select>`}
  ${wk?"<span></span>":`<select id="ffw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${FF.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`}
  <input id="fffrom" type="date" value="${esc(FF.from)}" title="From date" aria-label="From date"><input id="ffto" type="date" value="${esc(FF.to)}" title="To date" aria-label="To date">
  <button class="ghost" data-x="csv" data-kind="followups">⬇ CSV</button></div>
  <div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Lead</th><th>Phone</th><th>Email</th><th>Status</th>${wk?"":"<th>Worker</th>"}<th>Last note</th><th></th></tr></thead><tbody>
- ${list.map(l=>`<tr><td class="${l.follow<Date.now()?"red":""}" style="white-space:nowrap"><b>${fmtDT(l.follow)}</b>${l.follow<Date.now()?"<br>overdue":""}</td><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${stPill(l.status)}</td>${wk?"":`<td>${esc(U(l.assigned).name)}</td>`}<td class="note">${noteCell(l)}</td>
- <td style="white-space:nowrap">${!LIM()&&!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> ${convBtn(l)}${regBtn(l)}`:""}${!wk&&!guest?`<button class="${LIM()?"pri":"ghost"}" data-upd="${l.id}">Update</button> `:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="8" class="mute">No follow-ups here</td></tr>`}</tbody></table></div>`};
+ ${list.map(l=>`<tr><td class="${l.follow&&l.follow<Date.now()?"red":""}" style="white-space:nowrap"><b>${l.follow?fmtDT(l.follow):"—"}</b>${l.follow&&l.follow<Date.now()?"<br>overdue":""}</td><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${stPill(l.status)}</td>${wk?"":`<td>${esc(U(l.assigned).name)}</td>`}<td class="note">${noteCell(l)}</td>
+ <td style="white-space:nowrap">${!LIM()&&!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> ${convBtn(l)}${regBtn(l)}`:""}${!wk&&!guest?`<button class="${LIM()?"pri":"ghost"}" data-upd="${l.id}">Update</button> `:""}${LIM()?`${convBtn(l)} ${regBtn(l)}`:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="8" class="mute">${LIM()?"No leads in "+esc(FF.sec||"this section"):"No follow-ups here"}</td></tr>`}</tbody></table></div>`};
 
 /* ---------- Calls page filters (used by dashboard links) ---------- */
 VIEWS.calls=me=>{let list=[...S.calls];const d=CF.day==="today"?ymd(new Date()):CF.day;
@@ -991,6 +996,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b
   case "csvq":{const t=new Date(),f=new Date(t);if(d.k==="week")f.setDate(t.getDate()-((t.getDay()+6)%7));if(d.k==="month")f.setDate(1);
    document.getElementById("cfrom").value=d.k==="all"?"":ymd(f);document.getElementById("cto").value=d.k==="all"?"":ymd(t);return}
   case "futab":FF.tab=d.k;return render();
+  case "fusec":FF.sec=d.k;FF.tab="all";return render();
   case "lq":{const t=new Date(),f=new Date(t);if(d.k==="week")f.setDate(t.getDate()-((t.getDay()+6)%7));if(d.k==="month")f.setDate(1);
    if(d.k==="week"&&F.dk==="follow"){f.setTime(t.getTime());t.setDate(t.getDate()+6)}
    F.from=d.k==="all"?"":ymd(f);F.to=d.k==="all"?"":ymd(d.k==="month"&&F.dk==="follow"?new Date(t.getFullYear(),t.getMonth()+1,0):t);return render()}
@@ -1004,6 +1010,8 @@ document.addEventListener("change",e=>{const t=e.target;
  if(t.id==="lfrom"){F.from=t.value;return render()}if(t.id==="lto"){F.to=t.value;return render()}if(t.id==="ldk"){F.dk=t.value;return render()}
  if(t.id==="cfday"){CF.day=t.value;return render()}if(t.id==="cfw"){CF.worker=t.value;return render()}if(t.id==="cfmiss"){CF.missing=t.checked;return render()}});
 document.addEventListener("input",e=>{if(e.target.id==="ffq"){FF.q=e.target.value;render();const q=document.getElementById("ffq");q.focus();q.setSelectionRange(q.value.length,q.value.length)}});
+
+document.head.insertAdjacentHTML("beforeend",`<style>.fusec{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.fusec button{min-height:42px;padding:6px 14px;border-radius:999px;border:1px solid var(--line,#d9d4ea);background:var(--card,#fff);color:var(--ink);font-weight:600;cursor:pointer}.fusec button span{display:inline-block;min-width:22px;margin-left:4px;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.07);font-size:12px}.fusec button.on{background:var(--acc,#b8862b);border-color:var(--acc,#b8862b);color:#fff}.fusec button.on span{background:rgba(255,255,255,.25)}.fusec button:focus-visible{outline:2px solid var(--acc,#b8862b);outline-offset:2px}</style>`);
 /* ---------- v3: Delete buttons (admin + manager) and Recycle bin (admin) ---------- */
 (()=>{const st=document.createElement("style");st.textContent=`.delb{min-height:34px;min-width:38px;padding:2px 8px;margin-left:6px;font-size:15px;color:var(--coral);border-color:light-dark(#f1c1b8,#6b3a33)}.delb:hover{background:light-dark(#fdecea,#3a2422)}
 .datebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:-6px 0 16px}.datebar select,.datebar input{width:auto;min-height:40px}.datebar .ghost{min-height:38px;padding:4px 12px}
