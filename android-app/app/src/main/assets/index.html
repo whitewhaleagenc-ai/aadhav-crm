@@ -112,7 +112,7 @@ let cfg = store.get("cfg", { server: "", token: "", demo: false });
 let ST = null;              // full /api/state answer
 let S = null;               // ST.S
 let tab = "today", openLead = null, sheet = null, filter = "All", q = "", loginMsg = "";
-let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recPick = null, busy = false;
+let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recPick = null, recMore = [], busy = false;
 
 /* ---------- helpers ---------- */
 const me = () => S && S.users.find(u => u.id === S.me) || {};
@@ -343,8 +343,8 @@ function recCard() {
 window.onRecStatus = () => { if (tab === "me" && !sheet && !openLead) render(); };
 function recBox() {
   const r = recPick;
-  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.own ? "recorded by the app" : r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}</div>
-   ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">Choose<input id="rfile" type="file" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
+  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.own ? "recorded by the app" : r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}${recMore.length ? `<span class="small green" style="display:block;margin-top:2px">+ ${recMore.length} more recording${recMore.length > 1 ? "s" : ""} will be added</span>` : ""}</div>
+   ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">${r ? "+ Add" : "Choose"}<input id="rfile" type="file" multiple accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
 }
 function callSheet() {
   const cs = callsToday().sort((a, b) => b.t - a.t);
@@ -387,7 +387,7 @@ async function startCall(id) {
   const l = L(id); if (!l) return;
   if (!LIM() && !isAdmin()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
   if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
-  pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null;
+  pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null; recMore = [];
   sheet = { type: "call", lead: l.id, dur: 0, durSrc: "Enter the call length" }; render();
   if (NATIVE) Android.dial(digits(l.phone)); else location.href = "tel:" + digits(l.phone);
 }
@@ -419,12 +419,13 @@ async function saveCall() {
   if (!note) return err("Notes are required – write what the customer said");
   if (!CLOSED.includes(status) && !follow) return err("Next follow-up date and time is required");
   if (follow && follow < Date.now() - 300000) return err("The next follow-up must be in the future");
-  const s = sheet, rec = recPick, lead = s.lead;
-  if (LIM()) { const t0 = pend ? pend.t0 : Date.now(); const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); recPick = null; render(); if (rec) uploadLeadRec(lead, rec, t0); } return; }
+  const s = sheet, rec = recPick, lead = s.lead, more = recMore, t0 = pend ? pend.t0 : Date.now(); recMore = [];
+  if (LIM()) { const t0 = pend ? pend.t0 : Date.now(); const j = await act("leadUpdate", { lead, status, note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); recPick = null; render(); if (rec) uploadLeadRec(lead, rec, t0); if (more.length) multiRec(lead, more, t0 + 1000); } else recMore = more; return; }
   const j = await act("callSave", { lead, dur: durS, t0: pend ? pend.t0 : Date.now(), status, note, follow }, { err, noRender: true });
-  if (!j) return;
+  if (!j) { recMore = more; return; }
   sheet = null; pend = null; store.set("pend", null); recPick = null; render();
   if (rec) uploadRec(j.callId, rec);
+  if (more.length) multiRec(lead, more, t0 + 1000);
   else if (durS > 0) toast("Call saved – no recording attached");
 }
 function uploadRec(callId, rec) {
@@ -443,9 +444,9 @@ function uploadLeadRec(lead, rec, t) {   // Crescora: recording goes on the lead
   const fd = new FormData(); fd.append("files", rec.file, rec.name); fd.append("t", t);
   fetch(url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd }).then(r => r.json().then(j => [r.ok, j])).then(([ok, j]) => window.onUpload(ok, ok ? (j.msg || "Recording uploaded") : (j.error || "Upload failed"))).catch(() => window.onUpload(false, "Upload failed – check your internet"));
 }
-async function multiRec(lead, files) {
+async function multiRec(lead, files, when) {
   if (cfg.demo) return toast("Not available in the demo");
-  const at = $("mrat") && $("mrat").value ? new Date($("mrat").value).getTime() : Date.now();
+  const at = when || ($("mrat") && $("mrat").value ? new Date($("mrat").value).getTime() : Date.now());
   const fd = new FormData(); files.forEach(f => fd.append("files", f, f.name)); fd.append("t", at);
   toast("Uploading " + files.length + " recording" + (files.length > 1 ? "s" : "") + "…");
   try { const r = await fetch(base() + "/api/leads/" + encodeURIComponent(lead) + "/recordings", { method: "POST", headers: { "Authorization": "Bearer " + cfg.token }, body: fd });
@@ -513,7 +514,10 @@ document.addEventListener("change", e => {
     sheet = { type: "update", lead: id, status: st }; render(); return; }
   if (e.target.id === "als") { const w = $("alfw"); if (w) w.style.display = e.target.value !== "New" && !CLOSED.includes(e.target.value) ? "" : "none"; return; }
   if (e.target.dataset && e.target.dataset.upcall && e.target.files[0]) { const f = e.target.files[0], id = e.target.dataset.upcall; sheet = null; render(); uploadRec(id, { file: f, name: f.name, size: f.size }); return; }
-  if (e.target.id === "rfile" && e.target.files[0]) { const f = e.target.files[0]; recPick = { file: f, name: f.name, size: f.size, auto: false }; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
+  if (e.target.id === "rfile" && e.target.files.length) {   // one or many: the first goes on the call, the rest are added to the lead
+    const fs = [...e.target.files].slice(0, 10);
+    if (!recPick) { const f = fs.shift(); recPick = { file: f, name: f.name, size: f.size, auto: false }; }
+    recMore = recMore.concat(fs).slice(0, 10); e.target.value = ""; const b = $("recbox"); if (b) b.innerHTML = recBox(); }
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { q = e.target.value; const c = $("leadlist"), tmp = document.createElement("div"); tmp.innerHTML = leadsView(); c.innerHTML = tmp.querySelector("#leadlist").innerHTML; } });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && !S && (e.target.id === "lpw" || e.target.id === "lid" || e.target.id === "lpin")) doLogin(); });
