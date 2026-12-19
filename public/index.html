@@ -734,7 +734,20 @@ document.addEventListener("change",e=>{const t=e.target;
  if(["fs","fw","fsrc"].includes(t.id)){F[{fs:"status",fw:"worker",fsrc:"source"}[t.id]]=t.value;render()}
 });
 document.addEventListener("input",e=>{if(e.target.id==="fq"){F.q=e.target.value;render();const q=document.getElementById("fq");q.focus();q.setSelectionRange(q.value.length,q.value.length)}});
-document.getElementById("modal").addEventListener("click",e=>{if(e.target.id==="modal"&&!document.getElementById("ctimer")&&!document.getElementById("ust"))close()});
+/* Clicking outside the box closes it – but only a real outside click: the press must start and end on the
+   backdrop, not right after using a date/time picker (its popup can hang outside the box), and never when
+   the form has unsaved typing (use Close / Cancel / Esc for that). */
+let mDownBg=false,pickT=0;
+document.getElementById("modal").addEventListener("pointerdown",e=>{mDownBg=e.target.id==="modal"});
+["focusin","change","input","pointerdown"].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target;if(t&&t.matches&&t.matches('#mbox input[type=date],#mbox input[type=datetime-local],#mbox input[type=time],#mbox input[type=month]'))pickT=Date.now()},true));
+let mEdited=false;   // set when the user types or picks something in the open window; cleared when a new window opens
+["input","change"].forEach(ev=>document.addEventListener(ev,e=>{if(e.isTrusted&&e.target&&e.target.closest&&e.target.closest("#mbox"))mEdited=true},true));
+new MutationObserver(()=>{if(!document.getElementById("modal").classList.contains("open"))mEdited=false}).observe(document.getElementById("modal"),{attributes:true,attributeFilter:["class"]});
+const mDirty=()=>mEdited;
+document.getElementById("modal").addEventListener("click",e=>{const bg=e.target.id==="modal"&&mDownBg;mDownBg=false;
+ if(!bg||Date.now()-pickT<1500||document.getElementById("ctimer")||document.getElementById("ust"))return;
+ const a=document.activeElement;if(a&&a.closest&&a.closest("#mbox")&&/^(date|datetime-local|time|month)$/.test(a.type||""))return;
+ if(mDirty())return;close()});
 addEventListener("keydown",e=>{if(e.key==="Escape"){const m=document.getElementById("pmenu");if(m)m.hidden=true}if(e.key==="Enter"&&e.target.closest&&e.target.closest(".loginbox")){e.preventDefault();doLogin()}});
 addEventListener("hashchange",()=>{view=location.hash.slice(1);if(S.me||guest)render()});
 // keep the dashboard live: refresh data every 30 s when nobody is typing
