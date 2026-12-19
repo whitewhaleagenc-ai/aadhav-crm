@@ -1681,6 +1681,28 @@ const recCount=id=>S.calls.filter(c=>c.lead===id&&c.rec).length;
 {const _cb=convBtn;convBtn=l=>{const x=_cb(l);if(guest||!l||!l.id)return x;const n=recCount(l.id);
  return x+` <button class="ghost" data-y="recs" data-lead="${esc(l.id)}" title="Add or play call recordings" aria-label="Call recordings for ${esc(l.name)}" style="white-space:nowrap">🎙 ${n?n:"+"}</button>`}}
 document.addEventListener("click",e=>{const b=e.target.closest('[data-y="recs"]');if(!b)return;e.preventDefault();e.stopPropagation();recModal(b.dataset.lead)},true);
+
+/* ---------- v21: several recordings in the website's update forms ---------- */
+async function leadRecsUpload(lead,files,t){if(!files.length)return;const fd=new FormData();files.slice(0,10).forEach(f=>fd.append("files",f));fd.append("t",t||Date.now());
+ toast(`Uploading ${files.length} recording${files.length>1?"s":""}…`);
+ try{const r=await fetch(`/api/leads/${encodeURIComponent(lead)}/recordings`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
+  if(!r.ok)return toast(j.error||"Recording upload failed – add it from the 🎙 button");applyState(j.state);render();toast(j.msg)}catch(x){toast("Recording upload failed – check your internet")}}
+const recNote=id=>`<p id="${id}" class="mute" style="font-size:12.5px;margin:4px 0 0"></p>`;
+function recPicked(inp,out,firstOnCall){const n=inp.files.length,o=document.getElementById(out);if(!o)return;
+ o.textContent=!n?"":n>10?"Up to 10 files at a time – only the first 10 will be added":firstOnCall&&n>1?`${n} files: the first goes on this call, ${n-1} more will be added to the lead`:`${n} file${n>1?"s":""} chosen`}
+// Update after a call: pick several
+{const _ac=afterCall;afterCall=(id,secs,t0)=>{_ac(id,secs,t0);const i=document.getElementById("urec");if(!i)return;i.multiple=true;
+ const lb=document.querySelector('label[for="urec"]');if(lb)lb.textContent="Call recordings from the phone (you can pick several)";
+ i.insertAdjacentHTML("afterend",recNote("urecn"));i.addEventListener("change",()=>recPicked(i,"urecn",true))}}
+{const _sc=saveCall;saveCall=async(id,secs,t0,btn)=>{const i=document.getElementById("urec"),more=i?[...i.files].slice(1,10):[];await _sc(id,secs,t0,btn);
+ if(more.length&&!document.querySelector(".modal.open #urec"))leadRecsUpload(id,more,(+t0||Date.now())+1000)}}
+// Update lead: add recordings too
+{const _um=updModal;updModal=id=>{_um(id);const e=document.getElementById("uerr3");if(!e||guest)return;
+ e.insertAdjacentHTML("beforebegin",`<label for="urecs">Call recordings (optional – you can pick several)</label><input id="urecs" type="file" multiple accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus">${recNote("urecsn")}
+  <div id="urecw" style="display:none"><label for="urect">Date & time of the call</label><input id="urect" type="datetime-local" value="${toLocalInput(Date.now())}"></div>`);
+ const i=document.getElementById("urecs");i.addEventListener("change",()=>{recPicked(i,"urecsn",false);document.getElementById("urecw").style.display=i.files.length?"":"none"})}}
+{const _su=saveUpd;saveUpd=async id=>{const i=document.getElementById("urecs"),files=i?[...i.files]:[],tv=document.getElementById("urect"),t=tv&&tv.value?new Date(tv.value).getTime():Date.now();
+ const j=await _su(id);if(j&&files.length)leadRecsUpload(id,files,t);return j}}
 }
 </script>
 </body>
