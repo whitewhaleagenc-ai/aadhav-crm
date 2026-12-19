@@ -1220,7 +1220,7 @@ const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${es
 /* nav */
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
  for(const N of [NAV,NAV_LIM]){add(N.Admin,"converted","Converted","leads");add(N["Sales Manager"],"converted","Converted","leads");add(N["Sales Worker"],"converted","Converted","my-leads")}
- for(const N of [NAV,NAV_LIM]){for(const [ro,af] of [["Admin","converted"],["Sales Manager","converted"],["Sales Worker","converted"]]){add(N[ro],"onboarding","Onboarding",af);add(N[ro],"regs","Registrations","onboarding");add(N[ro],"meetings","Meetings","regs")}}
+ for(const N of [NAV,NAV_LIM]){for(const [ro,af] of [["Admin","converted"],["Sales Manager","converted"],["Sales Worker","converted"]]){add(N[ro],"onboarding","Onboarding",af);add(N[ro],"regs","Registrations","onboarding");if(N===NAV)add(N[ro],"meetings","Meetings","regs")}}
  add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups")})();
 
 /* ---------- lead page: registration box ---------- */
@@ -1264,7 +1264,7 @@ function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead)
   ${r.iv&&iv.link?`${iv.phone?`<button class="wa" data-y="ivwa" data-to="client" data-id="${r.id}">📲 Send link to client</button>`:""}<button class="wa" data-y="ivwa" data-to="cand" data-id="${r.id}">📲 Send to candidate</button>${iv.email?`<a class="ghost" href="mailto:${esc(iv.email)}?subject=${encodeURIComponent("Interview – "+l.name)}&body=${encodeURIComponent(ivText(r,"client"))}" data-y="ivmail" data-id="${r.id}" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--ink)">✉ Email client</a>`:""}`:""}</div>
   ${iv.sentAt?`<p class="mute" style="font-size:12.5px;margin:6px 0 0">Link sent to the client ${fmtDT(iv.sentAt)}</p>`:""}`
   :r.iv?`<p style="margin:0">${esc(iv.client)} · ${fmtDT(iv.at)} · <b>${esc(iv.status)}</b></p>${iv.link?`<p class="mute" style="margin:4px 0 0;font-size:13px;overflow-wrap:anywhere">${esc(iv.link)}</p>`:""}`:`<p class="mute" style="margin:0;font-size:13.5px">${r.doneAt?"The admin or manager schedules the interview.":"Available after the registration is finished."}</p>`)}
- ${mtgSec(r)}
+ ${LIM()?"":mtgSec(r)}
  <div class="regsec"><h3>Tracking</h3><ul class="tl">${[...r.log].reverse().map(x=>`<li><span class="mute">${fmtDT(x.t)} · ${esc(x.by)}</span> – ${esc(x.text)}</li>`).join("")||'<li class="mute">Nothing yet</li>'}</ul></div>
  <p id="rerr" class="red" style="min-height:18px;margin:8px 0 0"></p><div class="row"><a class="ghost" href="#history-${esc(l.id)}" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none;color:var(--blue);font-weight:600">Open lead</a><span class="sp"></span><button class="ghost" data-a="close">Close</button></div></div>`)}
 function ivText(r,to){const l=L(r.lead),iv=r.iv||{},when=fmtDT(iv.at);
@@ -1586,7 +1586,7 @@ const MTG_MODES=["Zoom","Google Meet","Phone call","Office visit","WhatsApp vide
 const mtgsOf=rid=>(S.meetings||[]).filter(m=>m.reg===rid).sort((a,b)=>a.at-b.at);
 const nextMtg=rid=>mtgsOf(rid).find(m=>m.status==="Scheduled"&&m.at>Date.now()-3600e3);
 const mtgTag=m=>`<span class="stage ${m.status==="Done"?"ok":m.status==="Scheduled"?"wait":"bad"}">${esc(m.status)}</span>`;
-function mtgSec(r){const ms=mtgsOf(r.id),nx=nextMtg(r.id);return `<div class="regsec"><h3>📅 Meetings with the candidate</h3>${nx?`<p style="margin:0">Next: <b>${fmtDT(nx.at)}</b> · ${esc(nx.mode)}</p>`:`<p class="mute" style="margin:0;font-size:13.5px">No upcoming meeting.</p>`}${ms.length?`<p class="mute" style="margin:4px 0 0;font-size:12.5px">${ms.length} meeting${ms.length>1?"s":""} in total</p>`:""}<div class="regbtns"><button class="pri" data-y="mtgnew" data-reg="${esc(r.id)}">+ Schedule next meeting</button>${ms.length?`<a class="ghost" href="#meetings" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none">All meetings</a>`:""}</div></div>`}
+function mtgSec(r){if(LIM())return "";const ms=mtgsOf(r.id),nx=nextMtg(r.id);return `<div class="regsec"><h3>📅 Meetings with the candidate</h3>${nx?`<p style="margin:0">Next: <b>${fmtDT(nx.at)}</b> · ${esc(nx.mode)}</p>`:`<p class="mute" style="margin:0;font-size:13.5px">No upcoming meeting.</p>`}${ms.length?`<p class="mute" style="margin:4px 0 0;font-size:12.5px">${ms.length} meeting${ms.length>1?"s":""} in total</p>`:""}<div class="regbtns"><button class="pri" data-y="mtgnew" data-reg="${esc(r.id)}">+ Schedule next meeting</button>${ms.length?`<a class="ghost" href="#meetings" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none">All meetings</a>`:""}</div></div>`}
 function mtgModal(rid,mid){const r=regById(rid);if(!r)return close();const l=L(r.lead),m=mid?(S.meetings||[]).find(x=>x.id===mid):null,last=mtgsOf(rid).slice(-1)[0]||{};
  const mode=m?m.mode:(last.mode||"Zoom");
  modal(`<div class="wide"><h2 style="margin:0">${m?"Meeting":"Schedule next meeting"} · ${esc(l.name)}</h2><p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(l.phone)}</p>
@@ -1618,7 +1618,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y^="
  if(y==="mtgwa"){const m=(S.meetings||[]).find(x=>x.id===d.id);if(!m)return;const w=window.open("about:blank","_blank"),u=waLink(L(m.lead).phone,mtgText(m));if(w){w.location.href=u;try{w.opener=null}catch(x){}}else location.href=u;
   const inModal=!!b.closest("#mbox");const j=await api("mtgSent",{id:m.id},inModal?{keepModal:true}:{});if(j&&inModal)mtgModal(m.reg,m.id);return}});
 // Converted page: next meeting + quick meeting button
-{const base=VIEWS.converted;VIEWS.converted=me=>{let x=base(me);return x.replace(/<button data-y="regopen" data-id="([^"]+)">Open<\/button>/g,(a,id)=>{const nx=nextMtg(id);return `${a} <button class="ghost" data-y="mtgnew" data-reg="${id}" title="Schedule next meeting">📅 Meeting</button>${nx?`<br><span class="mute" style="font-size:12px">Next: ${fmtDT(nx.at)}</span>`:""}`})}}
+{const base=VIEWS.converted;VIEWS.converted=me=>{let x=base(me);if(LIM())return x;return x.replace(/<button data-y="regopen" data-id="([^"]+)">Open<\/button>/g,(a,id)=>{const nx=nextMtg(id);return `${a} <button class="ghost" data-y="mtgnew" data-reg="${id}" title="Schedule next meeting">📅 Meeting</button>${nx?`<br><span class="mute" style="font-size:12px">Next: ${fmtDT(nx.at)}</span>`:""}`})}}
 
 /* Tracker moved to its own page: /tracker (separate from the CRM panels) */
 
@@ -1703,6 +1703,9 @@ function recPicked(inp,out,firstOnCall){const n=inp.files.length,o=document.getE
  const i=document.getElementById("urecs");i.addEventListener("change",()=>{recPicked(i,"urecsn",false);document.getElementById("urecw").style.display=i.files.length?"":"none"})}}
 {const _su=saveUpd;saveUpd=async id=>{const i=document.getElementById("urecs"),files=i?[...i.files]:[],tv=document.getElementById("urect"),t=tv&&tv.value?new Date(tv.value).getTime():Date.now();
  const j=await _su(id);if(j&&files.length)leadRecsUpload(id,files,t);return j}}
+
+/* v22: Crescora has no Meetings section – an old link to it goes to the dashboard */
+{const base=VIEWS.meetings;VIEWS.meetings=me=>{if(LIM()){setTimeout(()=>{location.hash="dashboard"},0);return ""}return base(me)}}
 }
 </script>
 </body>
