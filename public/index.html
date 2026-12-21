@@ -1461,9 +1461,9 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-y]")
 function notesModal(id){const l=L(id);if(!l||!l.id)return;const ns=[...(l.notes||[])].reverse();
  modal(`<h2 style="margin:0">Notes, files & recordings · ${esc(l.name)}</h2><p class="mute" style="margin:2px 0 8px;font-size:13px">${esc(l.phone)} · ${esc(l.id)} · ${esc(l.status)}</p>
  ${guest?"":`<label for="nnew">Add a note</label><textarea id="nnew" rows="3" placeholder="e.g. Asked to call back after 5 pm, interested in Dubai jobs"></textarea>
- <p id="nerr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="notesave" data-lead="${esc(l.id)}">Save note</button><button class="ghost" data-a="close">Close</button></div>`}
+ <p id="nerr" class="red" style="min-height:4px;margin:4px 0"></p>`}
  ${fileSec(l)}${recSec(l)}<h3 style="margin:14px 0 0">All notes (${ns.length})</h3><ul class="nlist">${ns.map(n=>`<li class="${!n.by||SYSNOTE.test(n.text||"")?"sys":""}"><span class="mute" style="font-size:12px">${fmtDT(n.t)} · ${esc(n.by?U(n.by).name:"CRM")}</span><br>${esc(n.text)}</li>`).join("")||'<li class="mute">No notes yet</li>'}</ul>
- ${guest?'<div class="row" style="margin-top:10px"><button class="ghost" data-a="close">Close</button></div>':""}`)}
+ <div class="mfoot"><p id="nserr" class="red" role="alert"></p><button class="ghost" data-a="close">Close</button>${guest?"":`<button class="pri" data-y="notesdone" data-lead="${esc(l.id)}">Save & close</button>`}</div>`)}
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="notes"],[data-y="notesave"]');if(!b)return;e.preventDefault();e.stopPropagation();
  if(b.dataset.y==="notes")return notesModal(b.dataset.lead);
  const t=(document.getElementById("nnew")||{}).value||"",er=m=>{const x=document.getElementById("nerr");if(x)x.textContent=m};if(!t.trim())return er("Write a note first");
@@ -1706,6 +1706,26 @@ function recPicked(inp,out,firstOnCall){const n=inp.files.length,o=document.getE
 
 /* v22: Crescora has no Meetings section – an old link to it goes to the dashboard */
 {const base=VIEWS.meetings;VIEWS.meetings=me=>{if(LIM()){setTimeout(()=>{location.hash="dashboard"},0);return ""}return base(me)}}
+
+/* v23: notes window – one "Save & close" at the bottom right: saves the typed note, attaches chosen files and
+   uploads chosen recordings, then closes. Nothing typed or chosen → just closes. */
+document.head.insertAdjacentHTML("beforeend",`<style>.mfoot{position:sticky;bottom:-22px;margin:14px -22px -22px;padding:12px 22px;background:var(--bg);border-top:1px solid rgba(0,0,0,.08);display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;z-index:2}.mfoot p{flex:1 1 100%;margin:0;font-size:13px;text-align:right}.mfoot p:empty{display:none}.mfoot button{min-width:110px}</style>`);
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="notesdone"]');if(!b)return;e.preventDefault();e.stopPropagation();
+ const lead=b.dataset.lead,er=m=>{const x=document.getElementById("nserr");if(x)x.textContent=m},g=id=>document.getElementById(id);
+ const note=((g("nnew")||{}).value||"").trim(),files=g("flf")?[...g("flf").files]:[],recs=g("rcf")?[...g("rcf").files]:[],at=g("rcat")&&g("rcat").value?new Date(g("rcat").value).getTime():Date.now();
+ if(!note&&!files.length&&!recs.length)return close();
+ if(files.length>10||recs.length>10)return er("Up to 10 files at a time");
+ const big=[...files,...recs].find(x=>x.size>25*1048576);if(big)return er(`${big.name} is larger than 25 MB`);
+ b.disabled=true;b.textContent="Saving…";const done=[];
+ const fail=m=>{er(m);b.disabled=false;b.textContent="Save & close"};
+ try{
+  if(note){const j=await api("addNote",{lead,text:note},{keepModal:true,silent:true,err:fail});if(!j)return;done.push("note");if(g("nnew"))g("nnew").value=""}
+  if(files.length){const fd=new FormData();files.forEach(x=>fd.append("files",x));const r=await fetch(`/api/leads/${encodeURIComponent(lead)}/files`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
+   if(!r.ok)return fail((done.length?"Note saved. ":"")+(j.error||"File upload failed"));applyState(j.state);done.push(files.length+" file"+(files.length>1?"s":""));if(g("flf"))g("flf").value=""}
+  if(recs.length){const fd=new FormData();recs.forEach(x=>fd.append("files",x));fd.append("t",at);const r=await fetch(`/api/leads/${encodeURIComponent(lead)}/recordings`,{method:"POST",body:fd});const j=await r.json().catch(()=>({}));
+   if(!r.ok)return fail((done.length?done.join(", ")+" saved. ":"")+(j.error||"Recording upload failed"));applyState(j.state);done.push(recs.length+" recording"+(recs.length>1?"s":""))}
+ }catch(x){return fail((done.length?done.join(", ")+" saved. ":"")+"Upload failed – check your internet")}
+ close();render();toast("Saved: "+done.join(", "))},true);
 }
 </script>
 </body>
