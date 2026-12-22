@@ -49,6 +49,9 @@ function followFor(status, f) {
 }
 
 function settingsOf(coId) { return { ...DEFAULT_SETTINGS, ...J(company(coId).settings, {}) }; }
+// Agency / Employer names a lead can be tied to (per company; Aadhav starts with its three)
+const AGENCY_DEFAULT = ["Rowther", "Himalaya", "Pugal"];
+function agenciesOf(coId) { const s = J(company(coId).settings, {}); return Array.isArray(s.agencies) ? s.agencies : company(coId).is_main ? AGENCY_DEFAULT : []; }
 function role(ctx, ...roles) { need(roles.includes(ctx.role), "You don't have permission for this", 403); }
 function mainOnly(ctx) { need(!ctx.limited, "Not available in this workspace", 403); }
 function leadFor(ctx, id) {
@@ -348,6 +351,32 @@ const A = {
     const l = leadFor(ctx, d.lead), w = workerIn(ctx.co.id, d.to);
     db.prepare("UPDATE leads SET assigned=? WHERE id=?").run(w.id, l.id);
     return { msg: "Lead reassigned to " + w.name };
+  },
+  // Agency / Employer on a lead (anyone who can see the lead; "" clears it)
+  leadAgency(ctx, d) {
+    const l = leadFor(ctx, d.id);
+    const ag = str(d.agency, 60);
+    need(!ag || agenciesOf(ctx.co.id).includes(ag) || ag === l.agency, "Pick an agency from the list");
+    if ((l.agency || "") === ag) return { msg: "No change" };
+    db.prepare("UPDATE leads SET agency=? WHERE id=?").run(ag || null, l.id);
+    db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(ctx.co.id, l.id, ctx.user.id, ag ? `Agency / Employer: ${ag}` : "Agency / Employer cleared", now());
+    return { msg: ag ? `${l.name}: ${ag}` : "Agency cleared" };
+  },
+  // Edit the Agency / Employer list (admin + manager). rows = [{from, to}]; from "" = new; to "" = removed.
+  agenciesSave(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const rows = Array.isArray(d.rows) ? d.rows.slice(0, 60) : [];
+    const list = [];
+    for (const r of rows) {
+      const from = str(r.from, 60), to = str(r.to, 60);
+      if (!to) continue;
+      need(!list.some(x => x.toLowerCase() === to.toLowerCase()), `"${to}" is in the list twice`);
+      list.push(to);
+      if (from && from !== to) db.prepare("UPDATE leads SET agency=? WHERE co=? AND agency=?").run(to, ctx.co.id, from);
+    }
+    const st = J(company(ctx.co.id).settings, {}); st.agencies = list;
+    db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(st), ctx.co.id);
+    return { msg: `Agency / Employer list saved (${list.length})` };
   },
   // Edit a lead's details (admin + manager)
   leadEdit(ctx, d) {
@@ -1068,7 +1097,7 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 

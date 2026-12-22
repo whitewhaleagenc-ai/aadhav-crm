@@ -138,7 +138,7 @@ const DEFAULT_SETTINGS = {
 };
 
 // Small column additions for older databases
-for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT", "ALTER TABLE sessions ADD COLUMN scope TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
+for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT", "ALTER TABLE sessions ADD COLUMN scope TEXT", "ALTER TABLE leads ADD COLUMN agency TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
 
 const ph10 = p => String(p || "").replace(/\D/g, "").slice(-10);
 const J = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };

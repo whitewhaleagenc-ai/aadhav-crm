@@ -1767,6 +1767,38 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
 /* v24: keep the page where it was when it refreshes itself – wide tables used to jump back to the left */
 {const _r=render;render=(...a)=>{const boxes=[...document.querySelectorAll("#root .scroll")].map(e=>e.scrollLeft),y=window.scrollY,v=view;
  const x=_r(...a);if(v===view){const nb=[...document.querySelectorAll("#root .scroll")];nb.forEach((e,i)=>{if(boxes[i])e.scrollLeft=boxes[i]});if(Math.abs(window.scrollY-y)>2)window.scrollTo(window.scrollX,y)}return x}}
+
+/* ---------- v25: Agency / Employer column with a dropdown (all lead lists except New leads) ---------- */
+const AG_VIEWS=["leads","myleads","followups","converted","onboarding","regs"];
+const agList=()=>Array.isArray(S&&S.agencies)?S.agencies:[];
+function rowLeadId(tr){const regLead=rid=>{const r=(S.regs||[]).find(x=>x.id===rid);return r?r.lead:null};
+ const rg=tr.querySelector("[data-stage],[data-reg],[data-id^='R']");const e=tr.querySelector("[data-qs],[data-lead],[data-call],[data-upd],[data-notes]");
+ if(!e&&rg){const d=rg.dataset;return regLead(d.stage||d.reg||d.id)}if(!e)return null;
+ const d=e.dataset;if(d.qs)return d.qs;if(d.lead)return d.lead;if(d.call)return d.call;if(d.upd)return d.upd;if(d.notes)return d.notes;
+ if(d.reg){const r=(S.regs||[]).find(x=>x.id===d.reg);return r?r.lead:null}return null}
+function agSelect(l){const list=agList(),cur=l.agency||"",opts=[...list];if(cur&&!opts.includes(cur))opts.unshift(cur);
+ const ro=guest;return `<select class="agsel" data-aglead="${esc(l.id)}" aria-label="Agency / Employer for ${esc(l.name)}" ${ro?"disabled":""}><option value="">—</option>${opts.map(a=>`<option ${a===cur?"selected":""}>${esc(a)}</option>`).join("")}${isMgr()?'<option value="__edit">✏ Edit list…</option>':""}</select>`}
+function agInject(){if(LIM()||!AG_VIEWS.includes(view))return;if(!agList().length&&!isMgr())return;
+ document.querySelectorAll("#root table").forEach(t=>{if(t.dataset.ag)return;const hr=t.querySelector("thead tr");if(!hr)return;
+  const ths=[...hr.children],names=ths.map(h=>h.textContent.trim());let at=names.indexOf("Status");if(at<0)at=names.findIndex(n=>/^(Lead|Candidate)$/.test(n));if(at<0)return;
+  const rows=[...t.querySelectorAll("tbody tr")];if(!rows.some(r=>rowLeadId(r)))return;t.dataset.ag="1";
+  const th=document.createElement("th");th.textContent="Agency / Employer";ths[at].after(th);
+  rows.forEach(r=>{const tds=[...r.children];if(tds.length===1&&tds[0].colSpan>1){tds[0].colSpan++;return}const id=rowLeadId(r),l=id&&L(id),td=document.createElement("td");
+   td.innerHTML=l&&l.id?agSelect(l):"";(tds[at]||tds[tds.length-1]).after(td)})})}
+{const _r=render;render=(...a)=>{const x=_r(...a);try{agInject()}catch(e){console.error(e)}return x}}
+document.addEventListener("change",async e=>{const s=e.target.closest&&e.target.closest(".agsel");if(!s)return;const id=s.dataset.aglead,l=L(id);
+ if(s.value==="__edit"){s.value=l&&l.agency||"";return agModal()}
+ const j=await api("leadAgency",{id,agency:s.value},{silent:true,keepModal:true});if(!j&&l)s.value=l.agency||"";else if(j)toast(j.msg)},true);
+function agModal(){const list=agList();
+ modal(`<h2>Agency / Employer list</h2><p class="mute" style="margin:0 0 8px;font-size:13.5px">Rename a name here and every lead using it changes too. Clear a box to remove that name from the list (leads keep it until changed).</p>
+ <div id="agrows">${list.map(a=>`<div class="row" style="margin:6px 0"><input class="agname" data-from="${esc(a)}" value="${esc(a)}" aria-label="Agency name" style="flex:1"></div>`).join("")}</div>
+ <button class="ghost" data-y="agadd" style="margin-top:6px">＋ Add agency</button>
+ <p id="agerr" class="red" role="alert" style="min-height:18px"></p><div class="mfoot"><button class="ghost" data-a="close">Close</button><button class="pri" data-y="agsave">Save list</button></div>`)}
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="agadd"],[data-y="agsave"]');if(!b)return;e.preventDefault();e.stopPropagation();
+ if(b.dataset.y==="agadd"){const w=document.getElementById("agrows");w.insertAdjacentHTML("beforeend",`<div class="row" style="margin:6px 0"><input class="agname" data-from="" placeholder="New agency / employer" aria-label="New agency name" style="flex:1"></div>`);w.lastElementChild.querySelector("input").focus();return}
+ const rows=[...document.querySelectorAll("#agrows .agname")].map(i=>({from:i.dataset.from,to:i.value.trim()}));
+ const j=await api("agenciesSave",{rows},{err:m=>{const x=document.getElementById("agerr");if(x)x.textContent=m}});if(j)toast(j.msg)},true);
+document.head.insertAdjacentHTML("beforeend",`<style>.agsel{min-width:130px;max-width:170px;min-height:36px;padding:4px 8px;font-size:13.5px}</style>`);
 }
 </script>
 </body>

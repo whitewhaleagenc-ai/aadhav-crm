@@ -50,7 +50,7 @@ function leadRows(coId, workerId) {
   return leads.map(l => ({
     id: l.id, name: l.name, phone: l.phone || "", email: l.email || "", city: l.city || "—", source: l.source || "Manual",
     camp: l.camp || undefined, answers: J(l.answers, undefined), status: l.status, assigned: l.assigned, follow: l.follow || null,
-    created: l.created, notes: byLead[l.id] || [],
+    created: l.created, notes: byLead[l.id] || [], agency: l.agency || "",
   }));
 }
 
@@ -121,6 +121,7 @@ function dataFor(coId, ctx, opts = {}) {
     apify: { own: !!m.apifyToken, last4: m.apifyToken ? String(m.apifyToken).slice(-4) : "", any: !c.is_main && !!m.apifyToken },
     quoteFrom: !c.is_main ? (m.quoteFrom || null) : null, quoteTerms: !c.is_main ? (m.quoteTerms || "") : "",
     settings: { ...DEFAULT_SETTINGS, ...J(c.settings, {}) },
+    agencies: (s => Array.isArray(s.agencies) ? s.agencies : c.is_main ? ["Rowther", "Himalaya", "Pugal"] : [])(J(c.settings, {})),
     storage: require("./storage").label(),
   };
 }
