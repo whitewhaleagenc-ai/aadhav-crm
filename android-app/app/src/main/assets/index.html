@@ -549,6 +549,8 @@ document.addEventListener("input", e => {
   if (cc === "+91") { if (d.length === 12 && d.startsWith("91")) d = d.slice(2); else if (d.length === 11 && d.startsWith("0")) d = d.slice(1); d = d.slice(0, 10); } else d = d.replace(/^0+/, "").slice(0, 12);
   if (d !== t.value) t.value = d;
 }, true);
+["focus", "mousedown", "touchstart"].forEach(ev => document.addEventListener(ev, e => { if (e.target.id === "alcc") for (const o of e.target.options) o.textContent = o.value + "  " + o.dataset.n; }, true));
+["change", "blur"].forEach(ev => document.addEventListener(ev, e => { if (e.target.id === "alcc") for (const o of e.target.options) o.textContent = o.value; }, true));
 document.addEventListener("change", e => { if (e.target.id === "alcc") { const i = $("alp"); if (i) i.placeholder = e.target.value === "+91" ? "10-digit mobile number" : "Mobile number"; } }, true);
 /* ---------- "Call" pressed on the website → this app dials, records and uploads ---------- */
 let reqBusy = false, reqSeen = store.get("reqSeen", ""), reqTimer = null, deepLead = null;
@@ -594,7 +596,7 @@ window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log 
 function addLeadSheet() {
   const d = new Date(Date.now() + 864e5); d.setHours(11, 0, 0, 0);
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Add lead</h2><p class="mute small" style="margin:2px 0 6px">Only the mobile number is required.</p>
-   <label for="alp">Mobile number <span class="req">*</span></label><div style="display:flex;gap:6px"><select id="alcc" aria-label="Country code" style="flex:0 0 auto;width:auto;max-width:128px">${CCODES.map(([c, n]) => `<option value="${c}">${c} ${n}</option>`).join("")}</select><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off" style="flex:1;min-width:0"></div>
+   <label for="alp">Mobile number <span class="req">*</span></label><div style="display:flex;gap:6px"><select id="alcc" aria-label="Country code" style="flex:0 0 80px;width:80px;font-weight:700">${CCODES.map(([c, n]) => `<option value="${c}" data-n="${n}">${c}</option>`).join("")}</select><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off" style="flex:1;min-width:0"></div>
    <label for="aln">Customer name</label><input id="aln" autocomplete="off">
    <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
    <label for="alc">City</label><input id="alc" autocomplete="off">
