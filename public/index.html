@@ -1166,7 +1166,23 @@ async function webCall(id){const l=L(id);if(!l)return;
  <p class="mute" style="margin:8px 0 0">The Aadhav CRM app on your phone will start this call in a few seconds. It records the call and uploads it here when you save.</p>
  <ol class="callsteps"><li>Open the <b>Aadhav CRM app</b> on your phone (logged in as <b>${esc(me.name)}</b>).</li><li>Keep the app open – the call starts by itself.</li><li>After the call, choose the result and write the note in the app.</li></ol>
  <p class="mute" style="font-size:12.5px;margin-top:8px">The request expires after 3 minutes.</p>
- <div class="row" style="margin-top:12px"><button class="ghost" data-a="close">Close</button>${me.role==="Sales Worker"?`<button class="ghost" data-x="callnoapp" data-id="${esc(id)}">Call without the app (no recording)</button>`:""}</div>`)}
+ <p id="crst" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600">⏳ Waiting for your phone…</p><div id="crhelp"></div>
+ <div class="row" style="margin-top:12px"><button class="ghost" data-a="close">Close</button>${me.role==="Sales Worker"?`<button class="ghost" data-x="callnoapp" data-id="${esc(id)}">Call without the app (no recording)</button>`:""}</div>`);
+ watchCallReq(r.reqId,me)}
+/* Show whether the phone picked the call up; if not, say what to check */
+let crTimer=null;
+function watchCallReq(rid,me){clearInterval(crTimer);if(!rid)return;const t0=Date.now();
+ crTimer=setInterval(async()=>{const st=document.getElementById("crst");if(!st){clearInterval(crTimer);return}
+  let j={};try{j=await (await fetch("/api/callreq/"+encodeURIComponent(rid))).json()}catch(e){}
+  if(j.status==="Picked"){clearInterval(crTimer);st.textContent="✅ Your phone picked it up – the call is starting there.";st.style.color="var(--green,#15803d)";const h=document.getElementById("crhelp");if(h)h.innerHTML="";return}
+  if(j.status==="Cancelled"){clearInterval(crTimer);st.textContent="The call was cancelled on the phone.";return}
+  if(j.status==="Replaced"){clearInterval(crTimer);st.textContent="A newer call request replaced this one.";return}
+  if(j.status==="Expired"||Date.now()-t0>180000){clearInterval(crTimer);st.textContent="⌛ Not picked up – the request expired. Press Call again once the app is open.";st.style.color="var(--red,#b91c1c)";return}
+  if(Date.now()-t0>12000){const h=document.getElementById("crhelp");if(h&&!h.innerHTML)h.innerHTML=`<div class="callhelp" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(185,28,28,.07);font-size:13.5px"><b>Your phone hasn't picked it up yet. Check:</b><ul style="margin:6px 0 0;padding-left:18px">
+   <li>The <b>Aadhav CRM app is open on the phone screen</b> (not in the background, screen on).</li>
+   <li>The app is logged in as <b>${esc(me.name)}</b> – the same login as this website.</li>
+   <li>If the app shows <b>"Call … isn't saved yet"</b>, tap <b>Save it</b> or <b>Skip</b> (older app versions wait silently – update to the latest app).</li>
+   <li>The phone has internet.</li></ul></div>`}},2500)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-call],[data-x]");if(!b)return;const d=b.dataset;
  if(d.call&&!d.x){if(callBypass){callBypass=false;return}e.stopPropagation();e.preventDefault();return webCall(d.call)}
  switch(d.x){

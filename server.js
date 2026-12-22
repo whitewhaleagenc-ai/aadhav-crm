@@ -286,6 +286,13 @@ app.get("/api/callreq", auth, (req, res) => {
     .get(u.id, Date.now() - 3 * 60 * 1000);
   res.json({ req: r || null });
 });
+// The website asks: did my phone pick up the call I just sent?
+app.get("/api/callreq/:id", auth, (req, res) => {
+  const u = req.ctx && req.ctx.user; if (!u) return res.json({ status: null });
+  const r = db.prepare("SELECT status, t, at FROM callreq WHERE id=? AND u=?").get(String(req.params.id).slice(0, 40), u.id);
+  if (!r) return res.json({ status: null });
+  res.json({ status: r.status === "Pending" && Date.now() - r.t > 3 * 60000 ? "Expired" : r.status, at: r.at || null });
+});
 app.get("/api/state", auth, (req, res) => {
   db.prepare("UPDATE users SET last_seen=? WHERE id=?").run(Date.now(), req.ctx.user.id);
   res.json(buildState(req.sess));

@@ -10,8 +10,8 @@ android {
         applicationId 'com.whitewhale.aadhavcrm'
         minSdk 24
         targetSdk 34
-        versionCode 16
-        versionName '1.15'
+        versionCode 17
+        versionName '1.16'
     }
 
     // Fixed key so new versions install over old ones without uninstalling.
