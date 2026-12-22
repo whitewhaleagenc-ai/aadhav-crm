@@ -783,7 +783,7 @@ const day0=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x.getTime()};
 const SYSNOTE=/^(Registration: |Added manually by |Edited by |Moved from |Copied from |Found with Apify)/;
 const userNotes=l=>(l.notes||[]).filter(n=>n.by&&!SYSNOTE.test(n.text||""));
 const lastNote=l=>{const u=userNotes(l),n=u[u.length-1]||(l.notes||[])[(l.notes||[]).length-1];return n?n.text:""};
-const noteCell=l=>{const t=lastNote(l),c=userNotes(l).length;return `<button class="notecell" data-y="notes" data-lead="${l.id}" title="See all notes / add a note">${t?esc(t.length>70?t.slice(0,70)+"…":t):'<span class="mute">—</span>'}${c>1?` <span class="mute" style="font-size:11.5px">(${c})</span>`:""} <span class="nadd">📝</span></button>`};
+const noteCell=l=>{const t=lastNote(l),c=userNotes(l).length;return `<button class="notecell" data-y="notes" data-lead="${l.id}" title="See all notes / add a note">${t?esc(t.length>70?t.slice(0,70)+"…":t):'<span class="mute">—</span>'}${c>1?` <span class="mute" style="font-size:11.5px;white-space:nowrap" title="${c} notes on this lead – click to see all">· ${c} notes</span>`:""} <span class="nadd" aria-hidden="true">📝</span></button>`};
 const phoneCell=l=>`<span style="white-space:nowrap">${esc(l.phone)}</span>`;
 const mailCell=l=>l.email?`<a href="mailto:${esc(l.email)}" style="color:var(--blue);white-space:nowrap;font-size:13.5px">${esc(l.email)}</a>`:'<span class="mute">—</span>';
 const fuCell=l=>l.follow?`<span class="${l.follow<Date.now()?"red":""}" style="white-space:nowrap">${fmtDT(l.follow)}${l.follow<Date.now()?" · overdue":""}</span>`:CLOSED.includes(l.status)?'<span class="mute">Closed</span>':l.status==="New"?'<span class="mute">—</span>':'<span class="red">Not set</span>';
@@ -1695,7 +1695,7 @@ function recModal(id){const l=L(id);if(!l)return;
  ${recSec(l).replace('data-y="rcup"','data-y="rcup" data-only="1"')}<div class="row" style="margin-top:12px"><button data-a="close" class="ghost">Close</button><button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Notes & files</button></div>`)}
 const recCount=id=>S.calls.filter(c=>c.lead===id&&c.rec).length;
 {const _cb=convBtn;convBtn=l=>{const x=_cb(l);if(guest||!l||!l.id)return x;const n=recCount(l.id);
- return x+` <button class="ghost" data-y="recs" data-lead="${esc(l.id)}" title="Add or play call recordings" aria-label="Call recordings for ${esc(l.name)}" style="white-space:nowrap">🎙 ${n?n:"+"}</button>`}}
+ return x+` <button class="ghost" data-y="recs" data-lead="${esc(l.id)}" title="${n?n+" call recording"+(n>1?"s":"")+" – click to play or add more":"Add call recordings"}" aria-label="Call recordings for ${esc(l.name)}" style="white-space:nowrap">🎙 ${n?n+" rec":"Add"}</button>`}}
 document.addEventListener("click",e=>{const b=e.target.closest('[data-y="recs"]');if(!b)return;e.preventDefault();e.stopPropagation();recModal(b.dataset.lead)},true);
 
 /* ---------- v21: several recordings in the website's update forms ---------- */
@@ -1742,6 +1742,10 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
    if(!r.ok)return fail((done.length?done.join(", ")+" saved. ":"")+(j.error||"Recording upload failed"));applyState(j.state);done.push(recs.length+" recording"+(recs.length>1?"s":""))}
  }catch(x){return fail((done.length?done.join(", ")+" saved. ":"")+"Upload failed – check your internet")}
  close();render();toast("Saved: "+done.join(", "))},true);
+
+/* v24: keep the page where it was when it refreshes itself – wide tables used to jump back to the left */
+{const _r=render;render=(...a)=>{const boxes=[...document.querySelectorAll("#root .scroll")].map(e=>e.scrollLeft),y=window.scrollY,v=view;
+ const x=_r(...a);if(v===view){const nb=[...document.querySelectorAll("#root .scroll")];nb.forEach((e,i)=>{if(boxes[i])e.scrollLeft=boxes[i]});if(Math.abs(window.scrollY-y)>2)window.scrollTo(window.scrollX,y)}return x}}
 }
 </script>
 </body>
