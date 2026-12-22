@@ -489,9 +489,10 @@ document.addEventListener("click", async e => {
     case "savecall": return saveCall();
     case "addlead": sheet = { type: "addlead" }; return render();
     case "savelead": { const er = m => { $("alerr").textContent = m; }, st = $("als").value, f = st !== "New" && !CLOSED.includes(st) ? ($("alf").value ? new Date($("alf").value).getTime() : null) : null;
-      if (!digits($("alp").value).replace(/^(\+?91)/, "").match(/^[6-9]\d{9}$/)) return er("Enter a 10-digit mobile number");
+      const cc = $("alcc").value, pd = $("alp").value.replace(/\D/g, "");
+      if (cc === "+91" ? !/^[6-9]\d{9}$/.test(pd) : pd.length < 6 || pd.length > 12) return er(cc === "+91" ? "Enter a 10-digit mobile number" : "Enter the mobile number after the country code");
       if (st !== "New" && !CLOSED.includes(st) && !f) return er("Pick the next follow-up date and time");
-      const j = await act("addLead", { phone: $("alp").value, name: $("aln").value.trim(), email: $("ale").value.trim(), city: $("alc").value.trim(), req: $("alr").value.trim(), status: st, follow: f, note: $("alnt").value.trim(), source: "Manual" }, { err: er, noRender: true });
+      const j = await act("addLead", { phone: cc + " " + pd, name: $("aln").value.trim(), email: $("ale").value.trim(), city: $("alc").value.trim(), req: $("alr").value.trim(), status: st, follow: f, note: $("alnt").value.trim(), source: "Manual" }, { err: er, noRender: true });
       if (j) { sheet = null; if (j.id) openLead = j.id; render(); } return; }
     case "saveupdate": { const st = $("rs").value, note = $("rn").value.trim(), f = !CLOSED.includes(st) && $("rf").value ? new Date($("rf").value).getTime() : null;
       if (!CLOSED.includes(st) && !f) { $("rerr").textContent = "Next follow-up date and time is required"; return; }
@@ -538,6 +539,17 @@ function pendBanner() {
    <p class="mute small" style="margin:4px 0 8px">Started ${when(pend.t0)}. Save the result, or skip it.</p>
    <div class="row"><button class="pri" style="flex:2" data-a="pendsave">Save it</button><button class="ghost" data-a="pendskip">Skip</button></div></div>`;
 }
+/* Country codes for lead numbers; spaces, dashes and a pasted code are cleaned up – only digits count */
+const CCODES = [["+91","India"],["+971","UAE"],["+966","Saudi Arabia"],["+974","Qatar"],["+965","Kuwait"],["+968","Oman"],["+973","Bahrain"],["+65","Singapore"],["+60","Malaysia"],["+94","Sri Lanka"],["+977","Nepal"],["+880","Bangladesh"],["+44","UK"],["+1","USA / Canada"],["+61","Australia"],["+64","New Zealand"],["+49","Germany"],["+33","France"],["+39","Italy"],["+353","Ireland"],["+48","Poland"],["+40","Romania"],["+81","Japan"],["+82","South Korea"],["+7","Russia"]];
+document.addEventListener("input", e => {
+  if (e.target.id !== "alp") return;
+  const t = e.target, sel = $("alcc"); let raw = t.value;
+  if (raw.trim().startsWith("+") && sel) { const d = raw.replace(/\D/g, ""); const hit = [...CCODES].sort((a, b) => b[0].length - a[0].length).find(([c]) => d.startsWith(c.slice(1))); if (hit) { sel.value = hit[0]; raw = d.slice(hit[0].length - 1); } }
+  let d = raw.replace(/\D/g, ""); const cc = sel ? sel.value : "+91";
+  if (cc === "+91") { if (d.length === 12 && d.startsWith("91")) d = d.slice(2); else if (d.length === 11 && d.startsWith("0")) d = d.slice(1); d = d.slice(0, 10); } else d = d.replace(/^0+/, "").slice(0, 12);
+  if (d !== t.value) t.value = d;
+}, true);
+document.addEventListener("change", e => { if (e.target.id === "alcc") { const i = $("alp"); if (i) i.placeholder = e.target.value === "+91" ? "10-digit mobile number" : "Mobile number"; } }, true);
 /* ---------- "Call" pressed on the website → this app dials, records and uploads ---------- */
 let reqBusy = false, reqSeen = store.get("reqSeen", ""), reqTimer = null, deepLead = null;
 function callReqSheet() {
@@ -582,7 +594,7 @@ window.onDeepCall = id => { if (!S) { deepLead = id; if (!cfg.token) toast("Log 
 function addLeadSheet() {
   const d = new Date(Date.now() + 864e5); d.setHours(11, 0, 0, 0);
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Add lead</h2><p class="mute small" style="margin:2px 0 6px">Only the mobile number is required.</p>
-   <label for="alp">Mobile number <span class="req">*</span></label><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off">
+   <label for="alp">Mobile number <span class="req">*</span></label><div style="display:flex;gap:6px"><select id="alcc" aria-label="Country code" style="flex:0 0 auto;width:auto;max-width:128px">${CCODES.map(([c, n]) => `<option value="${c}">${c} ${n}</option>`).join("")}</select><input id="alp" type="tel" inputmode="tel" placeholder="10-digit mobile number" autocomplete="off" style="flex:1;min-width:0"></div>
    <label for="aln">Customer name</label><input id="aln" autocomplete="off">
    <label for="ale">Email</label><input id="ale" type="email" inputmode="email" autocomplete="off">
    <label for="alc">City</label><input id="alc" autocomplete="off">

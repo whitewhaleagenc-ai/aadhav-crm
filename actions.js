@@ -26,6 +26,16 @@ function mobile(p) {
   return /^[6-9]\d{9}$/.test(d) ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : "";
 }
 const PHONE_MSG = "Enter a valid 10-digit mobile number (numbers only, starting with 6, 7, 8 or 9)";
+// Lead phone with a country code. "+91 …" or no "+" → Indian 10-digit mobile (as before).
+// Other countries come as "+<code> <number>" (spaces/dashes ignored) → "+971 501234567".
+function leadPhone(p) {
+  const raw = String(p ?? "").trim();
+  if (!raw.startsWith("+") || raw.replace(/[\s-]/g, "").startsWith("+91")) return mobile(raw);
+  const m = raw.match(/^\+(\d{1,4})[\s-]+([\d\s-]+)$/);
+  if (m) { const num = m[2].replace(/\D/g, "").replace(/^0+/, ""); return num.length >= 6 && num.length <= 12 && (m[1] + num).length <= 15 ? `+${m[1]} ${num}` : ""; }
+  const d = raw.replace(/\D/g, ""); return d.length >= 8 && d.length <= 15 ? "+" + d : "";
+}
+const LEAD_PHONE_MSG = "Enter a valid mobile number – 10 digits for India (starting 6-9), or pick the country code and type the number";
 // Follow-up is needed for every status except a closed lead
 const CR_STATUSES = ["New", "Call back", "Interested", "Follow-up", "Not reachable", "Junk", "Discussion scheduled", "Discussion done", "Converted", "Drop"];
 const okStatus = (ctx, st) => (ctx.limited ? CR_STATUSES : STATUSES).includes(st);
@@ -300,7 +310,7 @@ const A = {
   // ---------- leads ----------
   addLead(ctx, d) {
     need(!ctx.guest, "Not available", 403);
-    const phone = mobile(d.phone); need(phone, PHONE_MSG);
+    const phone = leadPhone(d.phone); need(phone, LEAD_PHONE_MSG);
     need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
     const st = okStatus(ctx, d.status) ? d.status : "New";
@@ -343,7 +353,7 @@ const A = {
   leadEdit(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
     const l = leadFor(ctx, d.id);
-    const phone = mobile(d.phone); need(phone, PHONE_MSG);
+    const phone = leadPhone(d.phone); need(phone, LEAD_PHONE_MSG);
     const name = str(d.name, 100) || phone; // name is optional
     const p10 = ph10(phone);
     const dup = db.prepare("SELECT id,name FROM leads WHERE co=? AND phone10=? AND id<>?").get(ctx.co.id, p10, l.id);
