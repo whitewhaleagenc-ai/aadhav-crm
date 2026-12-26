@@ -1892,6 +1892,9 @@ async function pdfDownload(kind){const er=m=>{const x=document.getElementById("c
   doc.save(dlName(kind,from,to)+".pdf");close();toast(`PDF downloaded – ${ls.length} leads, ${n} page${n===1?"":"s"}`)}
  catch(e){console.error(e);er("Could not make the PDF – check your internet and try again");if(b){b.disabled=false;b.textContent="⬇ Download PDF"}}}
 document.addEventListener("click",e=>{const b=e.target.closest('[data-x="pdfgo"]');if(!b)return;e.preventDefault();e.stopPropagation();pdfDownload(b.dataset.kind)},true);
+
+/* v30: the filter bar wraps instead of squashing (narrow windows, side panel open) */
+document.head.insertAdjacentHTML("beforeend",`<style>@media(min-width:821px){.filters{display:flex;flex-wrap:wrap}.filters>input{flex:2 1 220px;min-width:200px}.filters>select{flex:1 1 140px;min-width:130px}.filters>.row{flex:0 0 auto}}@media(max-width:820px){.filters{grid-template-columns:1fr 1fr!important}.filters>.row{grid-column:1/-1;flex-wrap:wrap!important}}@media(min-width:821px) and (max-width:1240px){.ltab{min-width:920px}}</style>`);
 }
 </script>
 </body>
