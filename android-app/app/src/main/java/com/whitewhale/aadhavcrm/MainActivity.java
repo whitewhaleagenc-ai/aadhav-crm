@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         @JavascriptInterface
         public String version() {
-            return "1.18";
+            return "1.19";
         }
 
         @JavascriptInterface

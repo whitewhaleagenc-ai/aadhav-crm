@@ -102,7 +102,7 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 /* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
 const NATIVE = !!window.Android;
 const ST_ALL = ["Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"], ST_CR = ["Call back","Interested","Follow-up","Not reachable","Junk","Discussion scheduled","Discussion done","Converted","Drop"];
-const STS = () => LIM() ? ST_CR : ST_ALL;
+const STS = () => S && Array.isArray(S.statuses) && S.statuses.length ? S.statuses.map(x => x.n) : LIM() ? ST_CR : ST_ALL;   // the list edited on the website
 const LEAVE_TYPES = ["Casual leave","Sick leave","Half day","Emergency leave"];
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -162,7 +162,8 @@ async function req(path, body) {
   if (!r.ok) throw new Error(j.error || "Something went wrong");
   return j;
 }
-function applyState(st) { if (!st) return; ST = st; S = st.S; }
+function applyState(st) { if (!st) return; ST = st; S = st.S;
+  if (S && Array.isArray(S.statuses) && S.statuses.length) CLOSED.splice(0, CLOSED.length, "Converted", ...S.statuses.filter(x => !x.fu && x.n !== "Converted").map(x => x.n)); }
 async function load(quiet) {
   try { applyState(await req("/api/state")); if (!quiet || !typing()) render(); if (deepLead) { const d = deepLead; deepLead = null; callLead(d); } }
   catch (e) { if (!quiet) toast(e.message); }
@@ -268,9 +269,11 @@ function breakBox(br) {
   return `<div style="margin-top:12px;text-align:center"><div class="mute small">${esc(b.name)} · ${b.min} min</div><div class="timer" id="btimer">${left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000)}</div>${left < 0 ? '<p class="red small" style="margin:-6px 0 10px">Break time is over</p>' : ""}<button class="pri wide" data-a="breakend">End break</button></div>`;
 }
 function leadsView() {
-  const F = ["All", "New", "Follow-up", "Call back", "Interested", "Busy", "Not reachable", "Converted", "Not interested"];
+  const F = ["All", "New", ...STS().filter(x => x !== "New" && (x === filter || myLeads().some(l => l.status === x)))];   // the statuses in use, from the same list as the website
+  if (!F.includes("Converted")) F.push("Converted"); if (!F.includes(filter)) filter = "All";
   let ls = myLeads(); if (filter !== "All") ls = ls.filter(l => l.status === filter);
-  const t = q.toLowerCase().trim(); if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city).toLowerCase().includes(t));
+  const t = q.toLowerCase().trim(); let qd = t.replace(/\D/g, ""); if (qd.length > 10 && qd.startsWith("91")) qd = qd.slice(2); else if (qd.length === 11 && qd.startsWith("0")) qd = qd.slice(1);
+  if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city + " " + l.id).toLowerCase().includes(t) || (qd.length >= 4 && String(l.phone).replace(/\D/g, "").includes(qd)));   // phone matches however it is spaced
   ls.sort((a, b) => b.created - a.created);
   return topBar("My leads", myLeads().length + " assigned to you") + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
    <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>

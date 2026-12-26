@@ -38,10 +38,24 @@ function leadPhone(p) {
 const LEAD_PHONE_MSG = "Enter a valid mobile number – 10 digits for India (starting 6-9), or pick the country code and type the number";
 // Follow-up is needed for every status except a closed lead
 const CR_STATUSES = ["New", "Call back", "Interested", "Follow-up", "Not reachable", "Junk", "Discussion scheduled", "Discussion done", "Converted", "Drop"];
-const okStatus = (ctx, st) => (ctx.limited ? CR_STATUSES : STATUSES).includes(st);
+// Rename values in a column in two steps, so swapping two names (A->B, B->A) never merges them
+function renameAll(coId, table, col, pairs) {
+  pairs.forEach(([from], i) => db.prepare(`UPDATE ${table} SET ${col}=? WHERE co=? AND ${col}=?`).run("\u0001" + i, coId, from));
+  pairs.forEach(([, to], i) => db.prepare(`UPDATE ${table} SET ${col}=? WHERE co=? AND ${col}=?`).run(to, coId, "\u0001" + i));
+}
+// Each company keeps its own editable status list in settings.statuses = [{n, fu}] (fu = asks for a follow-up date).
+// "New" and "Converted" are fixed. With no saved list, the built-in list for that company is used.
+function statusesOf(coId) {
+  const c = company(coId), s = J(c.settings, {});
+  const list = Array.isArray(s.statuses) && s.statuses.length ? s.statuses
+    : (c.is_main ? STATUSES : CR_STATUSES).filter(x => x !== "New").map(n => ({ n, fu: !CLOSED.includes(n) }));
+  return list.some(x => x.n === "Converted") ? list : [...list, { n: "Converted", fu: false }];
+}
+const okStatus = (ctx, st) => st === "New" || statusesOf(ctx.co.id).some(x => x.n === st);
+const isClosed = (ctx, st) => { if (st === "Converted") return true; const x = ctx && statusesOf(ctx.co.id).find(y => y.n === st); return x ? !x.fu : CLOSED.includes(st); };
 const CLOSED = ["Converted", "Not interested", "Invalid number", "Not enquired", "Age not valid", "Junk", "Drop"];
-function followFor(status, f) {
-  if (CLOSED.includes(status)) return null;
+function followFor(status, f, ctx) {
+  if (isClosed(ctx, status)) return null;
   const fu = +f || 0;
   need(fu, "Pick the next follow-up date and time");
   need(fu > Date.now() - 5 * 60000, "The next follow-up must be in the future");
@@ -49,9 +63,18 @@ function followFor(status, f) {
 }
 
 function settingsOf(coId) { return { ...DEFAULT_SETTINGS, ...J(company(coId).settings, {}) }; }
-// Agency / Employer names a lead can be tied to (per company; Aadhav starts with its three)
-const AGENCY_DEFAULT = ["Rowther", "Himalaya", "Pugal"];
-function agenciesOf(coId) { const s = J(company(coId).settings, {}); return Array.isArray(s.agencies) ? s.agencies : company(coId).is_main ? AGENCY_DEFAULT : []; }
+// Dropdown lists on a lead (per company; Aadhav starts with these, other companies start empty)
+const LISTS = {
+  agencies: { col: "agency", title: "Agency / Employer", def: ["Rowther", "Himalaya", "Pugal"] },
+  ivs: { col: "iv", title: "Interview", def: ["Attend", "Postponed", "Hold (Employer)", "Hold (Client)", "Completed", "Rejected"] },
+  cvs: { col: "cv", title: "CV status", def: ["Collected", "Shared", "Selected", "Rejected", "Hold"] },
+};
+function listsOf(coId) {
+  const c = company(coId), s = J(c.settings, {}), o = {};
+  for (const k in LISTS) o[k] = Array.isArray(s[k]) ? s[k] : c.is_main ? LISTS[k].def : [];
+  return o;
+}
+function agenciesOf(coId) { return listsOf(coId).agencies; }
 function role(ctx, ...roles) { need(roles.includes(ctx.role), "You don't have permission for this", 403); }
 function mainOnly(ctx) { need(!ctx.limited, "Not available in this workspace", 403); }
 function leadFor(ctx, id) {
@@ -317,7 +340,7 @@ const A = {
     need(!str(d.email) || isEmail(str(d.email)), "Check the email address"); // email is optional
     if (!str(d.name)) d.name = phone; // name is optional – show the number instead
     const st = okStatus(ctx, d.status) ? d.status : "New";
-    const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow);
+    const fu = st === "New" ? (+d.follow || null) : followFor(st, d.follow, ctx);
     const camp = d.camp ? str(d.camp, 20) : null;
     if (camp) need(db.prepare("SELECT id FROM campaigns WHERE id=? AND co=?").get(camp, ctx.co.id), "Pick a valid campaign");
     const assigned = ctx.role === "Sales Worker" ? ctx.user.id : d.assigned ? workerIn(ctx.co.id, d.assigned).id : pickWorker(ctx.co.id, "rr");
@@ -352,32 +375,66 @@ const A = {
     db.prepare("UPDATE leads SET assigned=? WHERE id=?").run(w.id, l.id);
     return { msg: "Lead reassigned to " + w.name };
   },
-  // Agency / Employer on a lead (anyone who can see the lead; "" clears it)
-  leadAgency(ctx, d) {
-    const l = leadFor(ctx, d.id);
-    const ag = str(d.agency, 60);
-    need(!ag || agenciesOf(ctx.co.id).includes(ag) || ag === l.agency, "Pick an agency from the list");
-    if ((l.agency || "") === ag) return { msg: "No change" };
-    db.prepare("UPDATE leads SET agency=? WHERE id=?").run(ag || null, l.id);
-    db.prepare("INSERT INTO notes (co,lead,by_u,text,t) VALUES (?,?,?,?,?)").run(ctx.co.id, l.id, ctx.user.id, ag ? `Agency / Employer: ${ag}` : "Agency / Employer cleared", now());
-    return { msg: ag ? `${l.name}: ${ag}` : "Agency cleared" };
-  },
-  // Edit the Agency / Employer list (admin + manager). rows = [{from, to}]; from "" = new; to "" = removed.
-  agenciesSave(ctx, d) {
+  // Edit the status list (admin + manager). rows = [{from, to, fu}]; from "" = new; to "" = removed.
+  statusesSave(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
     const rows = Array.isArray(d.rows) ? d.rows.slice(0, 60) : [];
-    const list = [];
+    const list = [], ren = [], seen = new Set(["new"]);
+    for (const r of rows) {
+      const from = str(r.from, 40), to = str(r.to, 40);
+      if (from === "Converted") { list.push({ n: "Converted", fu: false }); seen.add("converted"); continue; }   // fixed
+      if (!to) continue;
+      need(!seen.has(to.toLowerCase()), `"${to}" is in the list twice (New and Converted are always there)`);
+      seen.add(to.toLowerCase()); list.push({ n: to, fu: !!r.fu });
+      if (from && from !== to) ren.push([from, to]);
+    }
+    need(list.length >= 2, "Keep at least one status besides New and Converted");
+    if (!list.some(x => x.n === "Converted")) list.push({ n: "Converted", fu: false });
+    renameAll(ctx.co.id, "leads", "status", ren); renameAll(ctx.co.id, "calls", "status", ren);
+    const st = J(company(ctx.co.id).settings, {}); st.statuses = list;
+    db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(st), ctx.co.id);
+    return { msg: `Status list saved (${list.length + 1} statuses)` };
+  },
+  // Agency / Employer, Interview or CV status on a lead (anyone who can see the lead; "" clears it).
+  // CV status can carry the employer it was shared with (emp).
+  leadField(ctx, d) {
+    const l = leadFor(ctx, d.id), key = Object.keys(LISTS).find(k => LISTS[k].col === d.field);
+    need(key, "Unknown field");
+    const L = LISTS[key], v = str(d.value, 60), lists = listsOf(ctx.co.id);
+    need(!v || lists[key].includes(v) || v === l[L.col], `Pick ${L.title} from the list`);
+    let emp = l.cv_emp || "";
+    if (d.field === "cv") {
+      if (d.emp !== undefined) { emp = str(d.emp, 60); need(!emp || lists.agencies.includes(emp) || emp === l.cv_emp, "Pick the employer from the list"); }
+      if (!v || v === "Collected") emp = "";
+    }
+    if ((l[L.col] || "") === v && (d.field !== "cv" || emp === (l.cv_emp || ""))) return { msg: "No change" };
+    if (d.field === "cv") db.prepare("UPDATE leads SET cv=?, cv_emp=? WHERE id=?").run(v || null, emp || null, l.id);
+    else db.prepare(`UPDATE leads SET ${L.col}=? WHERE id=?`).run(v || null, l.id);
+    const text = v ? `${L.title}: ${v}${d.field === "cv" && emp ? ` (${emp})` : ""}` : `${L.title} cleared`;
+    note(ctx, l.id, text);
+    return { msg: `${l.name}: ${text}` };
+  },
+  leadAgency(ctx, d) { return A.leadField(ctx, { id: d.id, field: "agency", value: d.agency }); },
+  // Edit one of the dropdown lists (admin + manager). rows = [{from, to}]; from "" = new; to "" = removed.
+  listSave(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const key = LISTS[d.key] ? d.key : "agencies", L = LISTS[key];
+    const rows = Array.isArray(d.rows) ? d.rows.slice(0, 60) : [];
+    const list = [], ren = [];
     for (const r of rows) {
       const from = str(r.from, 60), to = str(r.to, 60);
       if (!to) continue;
       need(!list.some(x => x.toLowerCase() === to.toLowerCase()), `"${to}" is in the list twice`);
       list.push(to);
-      if (from && from !== to) db.prepare("UPDATE leads SET agency=? WHERE co=? AND agency=?").run(to, ctx.co.id, from);
+      if (from && from !== to) ren.push([from, to]);
     }
-    const st = J(company(ctx.co.id).settings, {}); st.agencies = list;
+    renameAll(ctx.co.id, "leads", L.col, ren);
+    if (key === "agencies") renameAll(ctx.co.id, "leads", "cv_emp", ren);
+    const st = J(company(ctx.co.id).settings, {}); st[key] = list;
     db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(st), ctx.co.id);
-    return { msg: `Agency / Employer list saved (${list.length})` };
+    return { msg: `${L.title} list saved (${list.length})` };
   },
+  agenciesSave(ctx, d) { return A.listSave(ctx, { key: "agencies", rows: d.rows }); },
   // Edit a lead's details (admin + manager)
   leadEdit(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
@@ -428,7 +485,7 @@ const A = {
     const l = leadFor(ctx, d.lead);
     need(okStatus(ctx, d.status), "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
-    const fu = followFor(d.status, d.follow);
+    const fu = followFor(d.status, d.follow, ctx);
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
     note(ctx, l.id, text);
     if (d.status === "Converted") { const regId = ensureReg(ctx, { ...l, status: d.status }); return { msg: "Lead converted – start the onboarding", regId }; }
@@ -448,7 +505,7 @@ const A = {
     const l = leadFor(ctx, d.lead);
     need(okStatus(ctx, d.status) && d.status !== "New", "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
-    const fu = followFor(d.status, d.follow);
+    const fu = followFor(d.status, d.follow, ctx);
     const dur = Math.max(0, Math.min(6 * 3600, Math.round(+d.dur || 0)));
     const id = insert("calls", "C", { co: ctx.co.id, lead: l.id, worker: ctx.user.id, t: +d.t0 || now(), dur, status: d.status, rec: 0 });
     db.prepare("UPDATE leads SET status=?, follow=? WHERE id=?").run(d.status, fu, l.id);
@@ -1097,8 +1154,8 @@ function run(type, ctx, data, sess) {
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
   if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
-    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
+    "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
 
-module.exports = { P_STAGES, run, Fail, createUser, addLeadRow, pickWorker, STATUSES, SOURCES };
+module.exports = { P_STAGES, run, Fail, createUser, addLeadRow, pickWorker, STATUSES, SOURCES, statusesOf, listsOf };

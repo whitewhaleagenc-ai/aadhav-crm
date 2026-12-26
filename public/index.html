@@ -130,7 +130,7 @@ td{padding:11px 8px;border-top:1px solid var(--line);vertical-align:middle}tr.mi
 <div class="toast" id="toast"></div>
 <script>
 {
-const ST_ALL=["New","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"],ST_CR=["New","Call back","Interested","Follow-up","Not reachable","Junk","Discussion scheduled","Discussion done","Converted","Drop"],STS=()=>LIM()?ST_CR:ST_ALL;
+const ST_ALL=["New","Interested","Follow-up","Call back","RNR","Busy","Switched off","Not reachable","Temporarily out of service","Incoming calls not received","Call declined","Invalid number","Not enquired","Age not valid","Interview scheduled","Not interested","Converted"],ST_CR=["New","Call back","Interested","Follow-up","Not reachable","Junk","Discussion scheduled","Discussion done","Converted","Drop"],STS=()=>(S&&Array.isArray(S.statuses)&&S.statuses.length)?["New",...S.statuses.map(x=>x.n)]:(LIM()?ST_CR:ST_ALL);
 const SOURCES=["Manual","Apna","Naukri","WorkIndia","Indeed","Foundit","Apify","LinkedIn","Open source","Google","WhatsApp","Facebook","Instagram","Walk-in","Phone call","Referral","Website"];const nv=id=>{const e=document.getElementById(id);return e?e.value.trim():""};function leadForm_v1(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!=="Paused"),t=new Date(Date.now()+864e5);t.setHours(11,0,0,0);const dv=new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,16),h=(id,lab,inner)=>`<div style="flex:1;min-width:190px"><label for="${id}">${lab}</label>${inner}</div>`;return `<h2>Add lead manually</h2><p class="mute" style="margin:-2px 0 6px;font-size:13.5px">For walk-ins, phone enquiries, referrals and other leads that don't come in by themselves.</p><div class="row">${h("nn","Customer name",'<input id="nn" autocomplete="off">')}${h("np","Phone *",'<input id="np" inputmode="tel" value="+91 " oninput="dupChk()">')}</div><p id="ndup" style="margin:4px 0 0;font-size:13px"></p><div class="row">${h("ne","Email",'<input id="ne" type="email" placeholder="name@example.com">')}${h("nc","City",'<input id="nc">')}</div><div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div><label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off"><div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=this.value==='New'?'none':''"><option>New</option><option>Interested</option><option>Call back</option></select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Follow-up on</label><input id="nfu" type="datetime-local" value="${dv}"></div></div><label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select><label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p><div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}function dupChk_v1(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,"").slice(-10),l=p.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===p);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc((S.users.find(u=>u.id===l.assigned)||{}).name||""):""})`:""}function leadData_v1(){const st=nv("nst"),f=nv("nfu");return {name:nv("nn"),phone:nv("np"),email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
@@ -316,7 +316,7 @@ function feed(n=8){
 let F={q:"",status:"",worker:"",source:""};
 function leadsTable_v1(me){
  const canAssign=me.role!=="Sales Worker"&&me.role!=="Guest";
- let ls=scope(me).filter(l=>(!F.q||(l.name+l.phone+l.city).toLowerCase().includes(F.q.toLowerCase()))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source));
+ let ls=scope(me).filter(l=>(!F.q||leadMatch(l,F.q))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source));
  ls.sort((a,b)=>(a.follow||9e15)-(b.follow||9e15));
  return `<div class="filters"><input id="fq" placeholder="Search name, phone, city" value="${esc(F.q)}">
  <select id="fs"><option value="">All statuses</option>${STS().map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
@@ -861,14 +861,14 @@ function leadDash(me){const ls=scope(me),now=Date.now(),t0=day0(now),t1=t0+86400
 /* ---------- lead tables: Phone and Email separate + last note ---------- */
 function leadsTable(me){
  const canAssign=me.role!=="Sales Worker"&&me.role!=="Guest"&&!guest;
- let ls=scope(me).filter(l=>(!F.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(F.q.toLowerCase()))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source));
+ let ls=scope(me).filter(l=>(!F.q||leadMatch(l,F.q))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source));
  if(F.from||F.to){const a=F.from?new Date(F.from+"T00:00").getTime():0,z=F.to?new Date(F.to+"T23:59:59").getTime():9e15,k=F.dk==="follow"?"follow":"created";ls=ls.filter(l=>l[k]&&l[k]>=a&&l[k]<=z)}
  ls.sort((a,b)=>(a.follow||9e15)-(b.follow||9e15));
  return `<div class="filters"><input id="fq" placeholder="Search name, phone, email, city" value="${esc(F.q)}">
  <select id="fs"><option value="">All statuses</option>${STS().map(s=>`<option ${F.status===s?"selected":""}>${s}</option>`).join("")}</select>
  ${canAssign?`<select id="fw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${F.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:"<span></span>"}
  <select id="fsrc"><option value="">All sources</option>${SOURCES.map(s=>`<option ${F.source===s?"selected":""}>${s}</option>`).join("")}</select>
- <div class="row" style="flex-wrap:nowrap"><button class="ghost" data-x="csv" data-kind="leads">⬇ CSV</button>${canAssign?'<button class="ghost" data-a="bulk">Upload</button><button class="pri" data-a="addlead">+ Add lead</button>':""}</div></div>
+ <div class="row" style="flex-wrap:nowrap"><button class="ghost" data-x="csv" data-kind="leads">⬇ CSV</button><button class="ghost" data-x="csv" data-kind="leads" data-pdf="1">⬇ PDF</button>${canAssign?'<button class="ghost" data-a="bulk">Upload</button><button class="pri" data-a="addlead">+ Add lead</button>':""}</div></div>
  <div class="datebar"><select id="ldk" aria-label="Date type"><option value="created" ${F.dk!=="follow"?"selected":""}>Date added</option><option value="follow" ${F.dk==="follow"?"selected":""}>Next follow-up</option></select>
  <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">From</span><input id="lfrom" type="date" value="${esc(F.from||"")}"></label>
  <label class="row" style="margin:0;gap:6px;flex-wrap:nowrap"><span class="mute">To</span><input id="lto" type="date" value="${esc(F.to||"")}"></label>
@@ -886,25 +886,24 @@ VIEWS["new-leads"]=me=>{const ls=newLeads(me),can=me.role!=="Sales Worker"&&!gue
 
 /* ---------- Follow-ups page (same for Aadhav and connected companies) ---------- */
 /* Crescora: one section per status (Follow-up, Call back, Interested …); a lead moves section when its status changes */
-const FU_SECS=()=>["Follow-up",...ST_CR.filter(s=>s!=="New"&&s!=="Follow-up"&&!CLOSED.includes(s)),"Converted","All"];
+const FU_SECS=()=>["Follow-up",...STS().filter(s=>s!=="New"&&s!=="Follow-up"&&!CLOSED.includes(s)),"Converted","All"];
 function fuSecLeads(me,sec){const a=scope(me);return sec==="All"?a.filter(l=>l.follow):sec==="Converted"?a.filter(l=>l.status==="Converted"):a.filter(l=>l.status===sec&&l.follow)}
-function fuList(me){const now=Date.now(),t1=day0(now)+86400000;const sec=LIM()?(FF.sec||"Follow-up"):"All";let ls=LIM()?fuSecLeads(me,sec):scope(me).filter(l=>l.follow);
- if(sec==="Converted")return {g:{overdue:[],today:[],upcoming:[],all:ls},list:ls.filter(l=>!FF.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(FF.q.toLowerCase())).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0))};
+function fuList(me){const now=Date.now(),t1=day0(now)+86400000;const sec=FF.sec||"Follow-up";let ls=fuSecLeads(me,sec);
+ if(sec==="Converted")return {g:{overdue:[],today:[],upcoming:[],all:ls},list:ls.filter(l=>!FF.q||leadMatch(l,FF.q)).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0))};
  const g={overdue:ls.filter(l=>l.follow<now),today:ls.filter(l=>l.follow>=now&&l.follow<t1),upcoming:ls.filter(l=>l.follow>=t1),all:ls};
  let list=g[FF.tab]||ls;
- list=list.filter(l=>(!FF.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(FF.q.toLowerCase()))&&(!FF.status||l.status===FF.status)&&(!FF.worker||l.assigned===FF.worker)&&(!FF.from||l.follow>=day0(FF.from+"T12:00"))&&(!FF.to||l.follow<day0(FF.to+"T12:00")+86400000));
+ list=list.filter(l=>(!FF.q||leadMatch(l,FF.q))&&(!FF.status||l.status===FF.status)&&(!FF.worker||l.assigned===FF.worker)&&(!FF.from||l.follow>=day0(FF.from+"T12:00"))&&(!FF.to||l.follow<day0(FF.to+"T12:00")+86400000));
  return {g,list:list.sort((a,b)=>(a.follow||0)-(b.follow||0))}}
-VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["overdue","Overdue",1],["today","Today"],["upcoming","Upcoming"],["all","All follow-ups"]],conv=LIM()&&FF.sec==="Converted";
- const secBar=LIM()?`<div class="fusec" role="tablist" aria-label="Follow-up sections">${FU_SECS().map(k=>`<button type="button" role="tab" aria-selected="${FF.sec===k}" class="${FF.sec===k?"on":""}" data-x="fusec" data-k="${k}">${esc(k)} <span>${fuSecLeads(me,k).length}</span></button>`).join("")}</div>`:"";
+VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["overdue","Overdue",1],["today","Today"],["upcoming","Upcoming"],["all","All follow-ups"]],conv=FF.sec==="Converted";
+ const secBar=`<div class="fusec" role="tablist" aria-label="Follow-up sections">${FU_SECS().filter(k=>["Follow-up","Converted","All"].includes(k)||FF.sec===k||fuSecLeads(me,k).length).map(k=>`<button type="button" role="tab" aria-selected="${FF.sec===k}" class="${FF.sec===k?"on":""}" data-x="fusec" data-k="${k}">${esc(k)} <span>${fuSecLeads(me,k).length}</span></button>`).join("")}</div>`;
  return `${secBar}${conv?"":`<div class="tabs2">${T.map(([k,t,r])=>`<div class="card kpi ${FF.tab===k?"on":""}" data-x="futab" data-k="${k}" role="button" tabindex="0"><div class="n ${r&&g[k].length?"red":""}">${g[k].length}</div><div class="l">${t}</div></div>`).join("")}</div>`}
- <div class="filters" style="grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto"><input id="ffq" placeholder="Search name, phone, email, city" value="${esc(FF.q)}">
- ${LIM()?"<span></span>":`<select id="ffs"><option value="">All statuses</option>${STS().filter(s=>!CLOSED.includes(s)).map(s=>`<option ${FF.status===s?"selected":""}>${s}</option>`).join("")}</select>`}
- ${wk?"<span></span>":`<select id="ffw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${FF.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`}
+ <div class="filters" style="grid-template-columns:minmax(0,2fr) repeat(${wk?2:3},minmax(0,1fr)) auto"><input id="ffq" placeholder="Search name, phone, email, city" value="${esc(FF.q)}">
+ ${wk?"":`<select id="ffw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${FF.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`}
  <input id="fffrom" type="date" value="${esc(FF.from)}" title="From date" aria-label="From date"><input id="ffto" type="date" value="${esc(FF.to)}" title="To date" aria-label="To date">
- <button class="ghost" data-x="csv" data-kind="followups">⬇ CSV</button></div>
+ <div class="row" style="flex-wrap:nowrap"><button class="ghost" data-x="csv" data-kind="followups">⬇ CSV</button><button class="ghost" data-x="csv" data-kind="followups" data-pdf="1">⬇ PDF</button></div></div>
  <div class="card scroll"><table class="stack"><thead><tr><th>When</th><th>Lead</th><th>Phone</th><th>Email</th><th>Status</th>${wk?"":"<th>Worker</th>"}<th>Last note</th><th></th></tr></thead><tbody>
  ${list.map(l=>`<tr><td class="${l.follow&&l.follow<Date.now()?"red":""}" style="white-space:nowrap"><b>${l.follow?fmtDT(l.follow):"—"}</b>${l.follow&&l.follow<Date.now()?"<br>overdue":""}</td><td><b>${esc(l.name)}</b><br><span class="mute">${esc(l.city)} · ${l.id}</span></td><td>${phoneCell(l)}</td><td>${mailCell(l)}</td><td>${stPill(l.status)}</td>${wk?"":`<td>${esc(U(l.assigned).name)}</td>`}<td class="note">${noteCell(l)}</td>
- <td style="white-space:nowrap">${!LIM()&&!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> ${convBtn(l)}${regBtn(l)}`:""}${!wk&&!guest?`<button class="${LIM()?"pri":"ghost"}" data-upd="${l.id}">Update</button> `:""}${LIM()?`${convBtn(l)} ${regBtn(l)}`:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="8" class="mute">${LIM()?"No leads in "+esc(FF.sec||"this section"):"No follow-ups here"}</td></tr>`}</tbody></table></div>`};
+ <td style="white-space:nowrap">${!LIM()&&!guest?`<button class="pri" data-call="${l.id}">📞 Call</button> ${convBtn(l)}${regBtn(l)}`:""}${!wk&&!guest?`<button class="${LIM()?"pri":"ghost"}" data-upd="${l.id}">Update</button> `:""}${LIM()?`${convBtn(l)} ${regBtn(l)}`:""}${editB(l)}<a href="#history-${l.id}" style="color:var(--blue);font-weight:600">History</a>${delB("followup",l.id,l.name+" · "+fmtDT(l.follow))}</td></tr>`).join("")||`<tr><td colspan="9" class="mute">No leads in ${esc(FF.sec||"this section")}</td></tr>`}</tbody></table></div>`};
 
 /* ---------- Calls page filters (used by dashboard links) ---------- */
 VIEWS.calls=me=>{let list=[...S.calls];const d=CF.day==="today"?ymd(new Date()):CF.day;
@@ -918,17 +917,18 @@ const _myDay=VIEWS["my-day"];VIEWS["my-day"]=me=>checkCard(me)+_myDay(me);
 
 /* ---------- CSV download with custom dates ---------- */
 function csvModal(kind){const t=ymd(new Date());
- modal(`<h2>Download CSV – ${kind==="leads"?"Leads":"Follow-ups"}</h2><p class="mute" style="font-size:13.5px">Pick the dates (${kind==="leads"?"the day the lead came in":"the follow-up date"}). The filters on the page (search, status, worker…) are applied too. Leave both empty for all dates.</p>
+ modal(`<h2>Download – ${kind==="leads"?"Leads":"Follow-ups"}</h2><p class="mute" style="font-size:13.5px">Pick the dates (${kind==="leads"?"the day the lead came in":"the follow-up date"}). The filters on the page (search, status, worker…) are applied too. Leave both empty for all dates.</p>
  <div class="row" style="gap:8px;margin:8px 0">${[["today","Today"],["week","This week"],["month","This month"],["all","All dates"]].map(([k,n])=>`<button class="ghost" data-x="csvq" data-k="${k}" style="min-height:34px;padding:4px 12px">${n}</button>`).join("")}</div>
  <div class="row"><div style="flex:1"><label for="cfrom">From</label><input id="cfrom" type="date" max="${kind==="leads"?t:""}"></div><div style="flex:1"><label for="cto">To</label><input id="cto" type="date"></div></div>
- <p id="cserr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-x="csvgo" data-kind="${kind}">Download CSV</button><button class="ghost" data-a="close">Cancel</button></div>`)}
-function csvRows(kind,from,to){const me=U(S.me),inR=t=>(!from||t>=day0(from+"T12:00"))&&(!to||t<day0(to+"T12:00")+86400000);
+ <p id="cserr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-x="pdfgo" data-kind="${kind}">⬇ Download PDF</button><button class="pri" data-x="csvgo" data-kind="${kind}">⬇ Download CSV</button><button class="ghost" data-a="close">Cancel</button></div>`)}
+function csvLeads(kind,from,to){const me=U(S.me),inR=t=>(!from||t>=day0(from+"T12:00"))&&(!to||t<day0(to+"T12:00")+86400000);
  let ls;if(kind==="followups"){ls=fuList(me).list.filter(l=>inR(l.follow))}
- else{ls=scope(me).filter(l=>(!F.q||(l.name+l.phone+l.city+(l.email||"")).toLowerCase().includes(F.q.toLowerCase()))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source)&&inR(l.created)).sort((a,b)=>b.created-a.created)}
- if(kind==="leads"){const head=["Lead ID","Name","Phone","Email","City","Source","Status","Assigned to","Next follow-up","Received"];
-  return [head,...ls.map(l=>[l.id,l.name,l.phone,l.email||"",l.city,l.source,l.status,U(l.assigned).name,l.follow?fmtDT(l.follow):"",fmtDT(l.created)])]}
- const head=["Lead ID","Name","Phone","Email","City","Source","Status","Assigned to","Next follow-up","Last note","Received"];
- return [head,...ls.map(l=>[l.id,l.name,l.phone,l.email||"",l.city,l.source,l.status,U(l.assigned).name,l.follow?fmtDT(l.follow):"",lastNote(l),fmtDT(l.created)])]}
+ else{ls=scope(me).filter(l=>(!F.q||leadMatch(l,F.q))&&(!F.status||l.status===F.status)&&(!F.worker||l.assigned===F.worker)&&(!F.source||l.source===F.source)&&inR(l.created)).sort((a,b)=>b.created-a.created)}
+ return ls}
+function csvRows(kind,from,to){const ls=csvLeads(kind,from,to),ag=!LIM()&&lstOf("agencies").length,xh=ag?["Agency / Employer","Interview","CV status","CV shared with"]:[],x=l=>ag?[l.agency||"",l.iv||"",l.cv||"",l.cvEmp||""]:[],fu=kind==="followups";
+ return [["#","Lead ID","Name","Phone","Email","City","Source","Status",...xh,"Assigned to","Next follow-up",...(fu?["Last note"]:[]),"Received"],
+  ...ls.map((l,i)=>[i+1,l.id,l.name,l.phone,l.email||"",l.city,l.source,l.status,...x(l),l.assigned?U(l.assigned).name:"",l.follow?fmtDT(l.follow):"",...(fu?[lastNote(l)]:[]),fmtDT(l.created)])]}
+const dlName=(kind,from,to)=>`${(BR().short||BR().name||"crm").replace(/[^A-Za-z0-9]+/g,"-").toLowerCase()}-${kind}-${from?dmyS(from):"all"}${to?"-to-"+dmyS(to):""}`;
 function csvDownload(kind){const from=val("cfrom"),to=val("cto");if(from&&to&&from>to){document.getElementById("cserr").textContent="'From' must be before 'To'";return}
  const rows=csvRows(kind,from,to);if(rows.length<2){document.getElementById("cserr").textContent="Nothing to download for these dates";return}
  const csv="﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n\r]/.test(v)||/^[=+\-@]/.test(v)?'"'+(/^[=+\-@]/.test(v)?"'":"")+v.replace(/"/g,'""')+'"':v}).join(",")).join("\r\n");
@@ -972,12 +972,12 @@ function leadForm(){const ws=workers(),cps=(S.campaigns||[]).filter(c=>c.status!
  <div class="row">${h("ne","Email",'<input id="ne" type="email" autocomplete="off">')}${h("nc","City",'<input id="nc">')}</div>
  <div class="row">${h("nsrc","Source",`<select id="nsrc">${SOURCES.map(x=>`<option ${x==="Manual"?"selected":""}>${x}</option>`).join("")}</select>`)}<input type="hidden" id="ncp" value=""></div>
  <label for="nreq">Interested in / requirement</label><input id="nreq" autocomplete="off">
- <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=['New','Converted','Not interested','Invalid number','Not enquired','Age not valid','Junk','Drop'].includes(this.value)?'none':''">${STS().map(x=>`<option>${x}</option>`).join("")}</select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
+ <div class="row">${h("nst","Status",`<select id="nst" onchange="document.getElementById('nfuw').style.display=(this.value==='New'||window.__closed.includes(this.value))?'none':''">${STS().map(x=>`<option>${x}</option>`).join("")}</select>`)}<div id="nfuw" style="flex:1;min-width:190px;display:none"><label for="nfu">Next follow-up <span class="req">*</span></label><input id="nfu" type="datetime-local" value="${tomorrow11()}"></div></div>
  <label for="nw">Assign to</label><select id="nw"><option value="">Share equally (next worker in turn)</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
  <label for="nnote">First note</label><textarea id="nnote" rows="2" placeholder="What did the customer say?"></textarea><p id="nerr" class="red" style="min-height:20px"></p>
  <div class="row"><button class="pri" data-a="savelead">Add lead</button><button class="ghost" data-a="saveleadmore">Add & enter another</button><button class="ghost" data-a="close">Cancel</button></div>`}
 function leadData(){const st=nv("nst"),f=nv("nfu"),p=nv("np").replace(/\D/g,""),cc=nv("npcc")||"+91";return {name:nv("nn"),phone:p?cc+" "+p:"",email:nv("ne"),city:nv("nc"),source:nv("nsrc"),camp:nv("ncp"),req:nv("nreq"),status:st,follow:st!=="New"&&f?new Date(f).getTime():null,assigned:nv("nw"),note:nv("nnote")}}
-function dupChk(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,""),k=(( nv("npcc")||"+91").slice(1)+p).slice(-10),l=p.length>=6&&k.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===k);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <b>${esc(l.name)}</b> (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc(U(l.assigned).name):""})`:""}
+function dupChk(){const o=document.getElementById("ndup");if(!o)return;const p=nv("np").replace(/\D/g,""),k=(( nv("npcc")||"+91").slice(1)+p).slice(-10),l=p.length>=6&&k.length===10&&S.leads.find(x=>String(x.phone).replace(/\D/g,"").slice(-10)===k);o.className=l?"red":"";o.innerHTML=l?`Already in the CRM: <a href="#history-${esc(l.id)}" data-a="close" style="color:inherit;font-weight:700;text-decoration:underline">${esc(l.name)} (${esc(l.id)} · ${esc(l.status)}${l.assigned?" · "+esc(U(l.assigned).name):""}) – open this lead ›</a>`:""}
 
 /* ---------- profile: 10-digit contact + password approval status ---------- */
 function profileView(me){const lock='<span class="mute" style="font-size:12px">🔒 Set by admin</span>',adm=me.role==="Admin",last=myPw()[0];
@@ -1030,7 +1030,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-x]");if(!b
   case "fusec":FF.sec=d.k;FF.tab="all";return render();
   case "lq":{const t=new Date(),f=new Date(t);if(d.k==="week")f.setDate(t.getDate()-((t.getDay()+6)%7));if(d.k==="month")f.setDate(1);
    if(d.k==="week"&&F.dk==="follow"){f.setTime(t.getTime());t.setDate(t.getDate()+6)}
-   F.from=d.k==="all"?"":ymd(f);F.to=d.k==="all"?"":ymd(d.k==="month"&&F.dk==="follow"?new Date(t.getFullYear(),t.getMonth()+1,0):t);return render()}
+   const end=d.k==="month"?new Date(t.getFullYear(),t.getMonth()+1,0):d.k==="week"&&F.dk!=="follow"?new Date(f.getFullYear(),f.getMonth(),f.getDate()+6):t;
+   F.from=d.k==="all"?"":ymd(f);F.to=d.k==="all"?"":ymd(end);return render()}
   case "callsclear":CF={day:"",missing:false,worker:""};return render();
   case "saveupd2":return saveUpd(d.id);
  }},true);
@@ -1046,6 +1047,11 @@ document.head.insertAdjacentHTML("beforeend",`<style>.fusec{display:flex;flex-wr
 document.head.insertAdjacentHTML("beforeend",`<style>.ph91 .ccsel{flex:0 0 76px;width:76px;min-height:44px;border-radius:12px 0 0 12px!important;padding:0 2px 0 10px;font-weight:700;background:light-dark(#ece7da,#232a40);border-right:0}
  .ph91 input{font-size:16px;letter-spacing:.3px}
  #mbox .row>div:has(> .ph91),#mbox .row>div:has(.ph91){flex:1.3 1 230px!important}</style>`);
+/* Search: words match name/phone/city/email/ID; digits match the phone however it is spaced (+91, 0, spaces, dashes ignored) */
+function leadMatch(l,q){q=String(q||"").trim();if(!q)return true;
+ if((l.name+" "+l.phone+" "+l.city+" "+(l.email||"")+" "+(l.id||"")).toLowerCase().includes(q.toLowerCase()))return true;
+ let d=q.replace(/\D/g,"");if(d.length<4)return false;if(d.length>10&&d.startsWith("91"))d=d.slice(2);else if(d.length===11&&d.startsWith("0"))d=d.slice(1);
+ return String(l.phone||"").replace(/\D/g,"").includes(d)}
 /* ---------- v3: Delete buttons (admin + manager) and Recycle bin (admin) ---------- */
 (()=>{const st=document.createElement("style");st.textContent=`.delb{min-height:34px;min-width:38px;padding:2px 8px;margin-left:6px;font-size:15px;color:var(--coral);border-color:light-dark(#f1c1b8,#6b3a33)}.delb:hover{background:light-dark(#fdecea,#3a2422)}
 .datebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:-6px 0 16px}.datebar select,.datebar input{width:auto;min-height:40px}.datebar .ghost{min-height:38px;padding:4px 12px}
@@ -1167,10 +1173,10 @@ async function leditSave(id){const v=k=>{const e=document.getElementById(k);retu
 /* ---------- Select many leads and assign ---------- */
 const SEL=new Set();let selView="";
 function selTd(l){return `<td class="selc"><input type="checkbox" class="selbox" data-sel="${esc(l.id)}" ${SEL.has(l.id)?"checked":""} aria-label="Select ${esc(l.name)}"></td>`}
-function selAllTh(ls){const all=ls.length&&ls.every(l=>SEL.has(l.id));return `<th class="selc"><input type="checkbox" class="selbox" data-selall="1" ${all?"checked":""} title="Select all ${ls.length} shown" aria-label="Select all"></th>`}
+function selAllTh(ls){const all=ls.length&&ls.every(l=>SEL.has(l.id));return `<th class="selc"><input type="checkbox" class="selbox" data-selall="1" ${all?"checked":""} title="Select all ${ls.length} (every page)" aria-label="Select all"></th>`}
 let SELVIS=[];
 function bulkBar(ls){SELVIS=ls.map(l=>l.id);if(selView!==view){SEL.clear();selView=view}
- if(!SEL.size)return `<p class="mute" style="margin:0 0 10px;font-size:13px">Tick leads (or the top box to select all ${ls.length} shown) to move them to one person.</p>`;
+ if(!SEL.size)return `<p class="mute" style="margin:0 0 10px;font-size:13px">Tick leads (or the top box to select all ${ls.length}, on every page) to move them to one person.</p>`;
  return `<div class="bulkbar"><b>${SEL.size} lead${SEL.size===1?"":"s"} selected</b><span class="mute">Move to</span><select id="bulkto"><option value="">Choose a person…</option>${workers().map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("")}</select>
  <button class="pri" data-x="bulkgo">Move</button>${SEL.size<ls.length?`<button class="ghost" data-x="selallv">Select all ${ls.length}</button>`:""}<button class="ghost" data-x="selclear">Clear</button></div>`}
 document.addEventListener("change",e=>{const t=e.target;
@@ -1668,7 +1674,7 @@ function qsModal(id,st){const l=L(id);const needFu=!CLOSED.includes(st);
  ${needFu?`<label for="qsfu">Next follow-up (date & time) <span class="req">*</span></label><input id="qsfu" type="datetime-local" value="${tomorrow11()}">`:""}
  <label for="qsnt">Note (optional)</label><textarea id="qsnt" rows="2" placeholder=""></textarea>
  <p id="qserr" class="red" style="min-height:18px;margin:6px 0"></p><div class="row"><button class="pri" data-y="qssave" data-id="${esc(id)}" data-st="${esc(st)}">Save</button><button class="ghost" data-a="close">Cancel</button></div>`)}
-document.addEventListener("change",async e=>{const sel=e.target.closest("[data-qs]");if(!sel)return;const id=sel.dataset.qs,st=sel.value;sel.value="";if(!st)return;const l=L(id);
+document.addEventListener("change",async e=>{const sel=e.target.closest("[data-qs]");if(!sel)return;const id=sel.dataset.qs,st=sel.value;sel.value="";if(!st)return;if(st==="__stedit")return stModal(false);const l=L(id);
  if(st==="Converted"){if(!confirm(`Mark ${l.name} as Converted?`))return;return api("leadUpdate",{lead:id,status:"Converted",note:"Converted"})}
  qsModal(id,st)});
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="qssave"]');if(!b)return;const st=b.dataset.st,er=m=>{const x=document.getElementById("qserr");if(x)x.textContent=m};
@@ -1768,37 +1774,124 @@ document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="n
 {const _r=render;render=(...a)=>{const boxes=[...document.querySelectorAll("#root .scroll")].map(e=>e.scrollLeft),y=window.scrollY,v=view;
  const x=_r(...a);if(v===view){const nb=[...document.querySelectorAll("#root .scroll")];nb.forEach((e,i)=>{if(boxes[i])e.scrollLeft=boxes[i]});if(Math.abs(window.scrollY-y)>2)window.scrollTo(window.scrollX,y)}return x}}
 
-/* ---------- v25: Agency / Employer column with a dropdown (all lead lists except New leads) ---------- */
-const AG_VIEWS=["leads","myleads","followups","converted","onboarding","regs"];
-const agList=()=>Array.isArray(S&&S.agencies)?S.agencies:[];
+/* ---------- v28: lead tables – Agency / Interview / CV dropdowns, # column, 25 per page, fits the screen ---------- */
+const AG_VIEWS=["leads","myleads","followups","converted","onboarding","regs"],NUM_VIEWS=[...AG_VIEWS,"new-leads","calls"],PG_SIZE=25;
+const LCOLS=[{f:"agency",k:"agencies",t:"Agency / Employer",s:"Agency"},{f:"iv",k:"ivs",t:"Interview",s:"Interview"},{f:"cv",k:"cvs",t:"CV status",s:"CV status"}];
+const lstOf=k=>Array.isArray(S&&S[k])?S[k]:[],showCols=()=>LCOLS.filter(c=>lstOf(c.k).length||(!LIM()&&isMgr()));
 function rowLeadId(tr){const regLead=rid=>{const r=(S.regs||[]).find(x=>x.id===rid);return r?r.lead:null};
- const rg=tr.querySelector("[data-stage],[data-reg],[data-id^='R']");const e=tr.querySelector("[data-qs],[data-lead],[data-call],[data-upd],[data-notes]");
- if(!e&&rg){const d=rg.dataset;return regLead(d.stage||d.reg||d.id)}if(!e)return null;
- const d=e.dataset;if(d.qs)return d.qs;if(d.lead)return d.lead;if(d.call)return d.call;if(d.upd)return d.upd;if(d.notes)return d.notes;
- if(d.reg){const r=(S.regs||[]).find(x=>x.id===d.reg);return r?r.lead:null}return null}
-function agSelect(l){const list=agList(),cur=l.agency||"",opts=[...list];if(cur&&!opts.includes(cur))opts.unshift(cur);
- const ro=guest;return `<select class="agsel" data-aglead="${esc(l.id)}" aria-label="Agency / Employer for ${esc(l.name)}" ${ro?"disabled":""}><option value="">—</option>${opts.map(a=>`<option ${a===cur?"selected":""}>${esc(a)}</option>`).join("")}${isMgr()?'<option value="__edit">✏ Edit list…</option>':""}</select>`}
-function agInject(){if(LIM()||!AG_VIEWS.includes(view))return;if(!agList().length&&!isMgr())return;
- document.querySelectorAll("#root table").forEach(t=>{if(t.dataset.ag)return;const hr=t.querySelector("thead tr");if(!hr)return;
-  const ths=[...hr.children],names=ths.map(h=>h.textContent.trim());let at=names.indexOf("Status");if(at<0)at=names.findIndex(n=>/^(Lead|Candidate)$/.test(n));if(at<0)return;
-  const rows=[...t.querySelectorAll("tbody tr")];if(!rows.some(r=>rowLeadId(r)))return;t.dataset.ag="1";
-  const th=document.createElement("th");th.textContent="Agency / Employer";ths[at].after(th);
-  rows.forEach(r=>{const tds=[...r.children];if(tds.length===1&&tds[0].colSpan>1){tds[0].colSpan++;return}const id=rowLeadId(r),l=id&&L(id),td=document.createElement("td");
-   td.innerHTML=l&&l.id?agSelect(l):"";(tds[at]||tds[tds.length-1]).after(td)})})}
-{const _r=render;render=(...a)=>{const x=_r(...a);try{agInject()}catch(e){console.error(e)}return x}}
-document.addEventListener("change",async e=>{const s=e.target.closest&&e.target.closest(".agsel");if(!s)return;const id=s.dataset.aglead,l=L(id);
- if(s.value==="__edit"){s.value=l&&l.agency||"";return agModal()}
- const j=await api("leadAgency",{id,agency:s.value},{silent:true,keepModal:true});if(!j&&l)s.value=l.agency||"";else if(j)toast(j.msg)},true);
-function agModal(){const list=agList();
- modal(`<h2>Agency / Employer list</h2><p class="mute" style="margin:0 0 8px;font-size:13.5px">Rename a name here and every lead using it changes too. Clear a box to remove that name from the list (leads keep it until changed).</p>
- <div id="agrows">${list.map(a=>`<div class="row" style="margin:6px 0"><input class="agname" data-from="${esc(a)}" value="${esc(a)}" aria-label="Agency name" style="flex:1"></div>`).join("")}</div>
- <button class="ghost" data-y="agadd" style="margin-top:6px">＋ Add agency</button>
- <p id="agerr" class="red" role="alert" style="min-height:18px"></p><div class="mfoot"><button class="ghost" data-a="close">Close</button><button class="pri" data-y="agsave">Save list</button></div>`)}
+ const e=tr.querySelector("[data-qs],[data-lead],[data-call],[data-upd],[data-notes]");if(e){const d=e.dataset;return d.qs||d.lead||d.call||d.upd||d.notes}
+ const rg=tr.querySelector("[data-stage],[data-reg],[data-id^='R']");return rg?regLead(rg.dataset.stage||rg.dataset.reg||rg.dataset.id):null}
+const optList=(list,cur)=>(cur&&!list.includes(cur)?[cur,...list]:list).map(a=>`<option ${a===cur?"selected":""}>${esc(a)}</option>`).join("");
+function colSelect(l,c){const cur=l[c.f]||"";let h=`<select class="agsel ${cur?"set":""}" data-lf="${c.f}" data-id="${esc(l.id)}" title="${c.t}" aria-label="${c.t} for ${esc(l.name)}" ${guest?"disabled":""}><option value="">${c.s}…</option>${optList(lstOf(c.k),cur)}${isMgr()&&!guest?'<option value="__edit">✏ Edit list…</option>':""}</select>`;
+ if(c.f==="cv"&&cur&&cur!=="Collected"&&lstOf("agencies").length)h+=`<select class="agsel emp ${l.cvEmp?"set":""}" data-lf="cvEmp" data-id="${esc(l.id)}" title="Which employer?" aria-label="Employer the CV went to, for ${esc(l.name)}" ${guest?"disabled":""}><option value="">Which employer?</option>${optList(lstOf("agencies"),l.cvEmp||"")}</select>`;return h}
+const PG={sig:"",p:{}};
+function pageTable(t){const i=t.dataset.pg,rows=[...t.tBodies[0].rows],n=rows.length,pages=Math.ceil(n/PG_SIZE)||1,p=PG.p[i]=Math.min(Math.max(1,PG.p[i]||1),pages);
+ rows.forEach((r,k)=>{r.hidden=k<(p-1)*PG_SIZE||k>=p*PG_SIZE});
+ let nav=document.querySelector(`#root .pager[data-for="${i}"]`);if(!nav){nav=document.createElement("div");nav.className="pager";nav.setAttribute("role","navigation");nav.dataset.for=i;nav.setAttribute("aria-label","Pages");(t.closest(".scroll")||t).after(nav)}
+ const show=[...new Set([1,p-2,p-1,p,p+1,p+2,pages])].filter(x=>x>=1&&x<=pages).sort((a,b)=>a-b);let last=0;
+ const b=(x,txt,dis,cur)=>`<button type="button" data-y="pg" data-t="${i}" data-n="${x}" ${dis?"disabled":""} ${cur?'class="on" aria-current="page"':""}>${txt}</button>`;
+ nav.innerHTML=`<span class="mute">${(p-1)*PG_SIZE+1}–${Math.min(n,p*PG_SIZE)} of ${n}</span><span class="pgs">${b(p-1,"‹ Prev",p===1)}${show.map(x=>{const gap=x-last>1&&last?'<span class="mute">…</span>':"";last=x;return gap+b(x,x,false,x===p)}).join("")}${b(p+1,"Next ›",p===pages)}</span>`}
+function tidyTables(){if(!S||!S.me)return;const sig=JSON.stringify([view,F,FF,CF]);if(sig!==PG.sig){PG.sig=sig;PG.p={}}
+ const wide=window.innerWidth>820;
+ document.querySelectorAll("#root table").forEach((t,ti)=>{if(t.dataset.tidy||!t.tHead||!t.tBodies[0])return;t.dataset.tidy="1";const hr=t.tHead.rows[0];if(!hr)return;
+  const rows=[...t.tBodies[0].rows],isEmpty=r=>r.cells.length===1&&r.cells[0].colSpan>1,names=()=>[...hr.cells].map(h=>h.textContent.trim());
+  const leadT=NUM_VIEWS.includes(view)&&names().some(n=>/^(Lead|Candidate)$/.test(n))&&(!rows.length||rows.some(r=>isEmpty(r)||rowLeadId(r)));
+  if(leadT){t.classList.add("ltab");
+   /* phone, email and source sit under the name so the table fits the screen */
+   if(wide&&view!=="calls")["Phone","Email","Source"].forEach(nm=>{const ns=names(),at=ns.indexOf(nm),li=ns.findIndex(n=>/^(Lead|Candidate)$/.test(n));if(at<0||li<0)return;
+    rows.forEach(r=>{if(isEmpty(r))return;const c=r.cells[at],txt=c.textContent.trim();if(txt&&txt!=="—"){const d=document.createElement("div");d.className="lsub "+nm.toLowerCase();d.append(...c.childNodes);r.cells[li].append(d)}c.remove()});hr.cells[at].remove()});
+   if(AG_VIEWS.includes(view)&&rows.some(r=>!isEmpty(r))){const cols=showCols();if(cols.length){const ns=names();let at=ns.indexOf("Status");if(at<0)at=ns.findIndex(n=>/^(Lead|Candidate)$/.test(n));
+    const stack=wide&&(t.closest(".scroll")||t).clientWidth<1240,groups=stack?[cols]:cols.map(c=>[c]);
+    let ref=hr.cells[at];groups.forEach(g=>{const th=document.createElement("th");th.textContent=g.length>1?g.map(c=>c.s).join(" / "):g[0].t;ref.after(th);ref=th});
+    rows.forEach(r=>{if(isEmpty(r))return;const id=rowLeadId(r),l=id&&L(id);let rf=r.cells[at];groups.forEach(g=>{const td=document.createElement("td");td.className="agcell";td.dataset.l=g.length>1?"Progress":g[0].t;td.innerHTML=l&&l.id?g.map(c=>colSelect(l,c)).join(""):"";rf.after(td);rf=td})})}}
+   rows.forEach(r=>{if(!isEmpty(r)){const c=r.cells[r.cells.length-1];if(c.querySelector("button,a"))c.classList.add("lact")}})}
+  if(NUM_VIEWS.includes(view)&&(leadT||rows.length>PG_SIZE)){const th=document.createElement("th");th.textContent="#";th.className="nocol";hr.prepend(th);
+   rows.forEach((r,k)=>{if(isEmpty(r))return;const td=document.createElement("td");td.className="nocol";td.dataset.l="#";td.textContent=k+1;r.prepend(td)})}
+  rows.forEach(r=>{if(isEmpty(r))r.cells[0].colSpan=hr.cells.length});
+  if(rows.length>PG_SIZE){t.dataset.pg=ti;pageTable(t)}})}
+{const _r=render;render=(...a)=>{const y=window.scrollY,v=view,x=_r(...a);try{tidyTables()}catch(e){console.error(e)}if(v===view&&Math.abs(window.scrollY-y)>2)window.scrollTo(window.scrollX,y);return x}}
+let rzT=0,rzW=window.innerWidth;window.addEventListener("resize",()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(window.innerWidth===rzW)return;rzW=window.innerWidth;const a=document.activeElement;if(S&&S.me&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&!document.querySelector(".modal.open"))render()},250)});
+document.addEventListener("click",e=>{const b=e.target.closest('[data-y="pg"]');if(!b)return;e.preventDefault();e.stopPropagation();const t=document.querySelector(`#root table[data-pg="${b.dataset.t}"]`);if(!t)return;
+ PG.p[b.dataset.t]=+b.dataset.n;pageTable(t);const top=(t.closest(".scroll")||t).getBoundingClientRect().top;if(top<0)window.scrollBy(0,top-16)},true);
+document.addEventListener("change",async e=>{const s=e.target.closest&&e.target.closest("select[data-lf]");if(!s)return;const id=s.dataset.id,f=s.dataset.lf,l=L(id),old=l&&l[f]||"";
+ if(s.value==="__edit"){s.value=old;return listModal(LCOLS.find(c=>c.f===f))}
+ const d=f==="cvEmp"?{id,field:"cv",value:l.cv,emp:s.value}:{id,field:f,value:s.value};
+ if(f==="cv"&&s.value&&s.value!=="Collected"&&!l.cvEmp&&l.agency)d.emp=l.agency;
+ const j=await api("leadField",d,{silent:true,keepModal:true});if(!j)s.value=old;else toast(j.msg)},true);
+function listModal(c){modal(`<h2>${c.t} list</h2><p class="mute" style="margin:0 0 8px;font-size:13.5px">Rename a name here and every lead using it changes too. Clear a box to remove it from the list (leads keep it until changed).</p>
+ <div id="agrows">${lstOf(c.k).map(a=>`<div class="row" style="margin:6px 0"><input class="agname" data-from="${esc(a)}" value="${esc(a)}" maxlength="60" aria-label="Name" style="flex:1"></div>`).join("")}</div>
+ <button class="ghost" data-y="agadd" style="margin-top:6px">＋ Add</button>
+ <p id="agerr" class="red" role="alert" style="min-height:18px"></p><div class="mfoot"><button class="ghost" data-a="close">Close</button><button class="pri" data-y="agsave" data-key="${c.k}">Save list</button></div>`)}
 document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="agadd"],[data-y="agsave"]');if(!b)return;e.preventDefault();e.stopPropagation();
- if(b.dataset.y==="agadd"){const w=document.getElementById("agrows");w.insertAdjacentHTML("beforeend",`<div class="row" style="margin:6px 0"><input class="agname" data-from="" placeholder="New agency / employer" aria-label="New agency name" style="flex:1"></div>`);w.lastElementChild.querySelector("input").focus();return}
+ if(b.dataset.y==="agadd"){const w=document.getElementById("agrows");w.insertAdjacentHTML("beforeend",`<div class="row" style="margin:6px 0"><input class="agname" data-from="" maxlength="60" placeholder="New name" aria-label="New name" style="flex:1"></div>`);w.lastElementChild.querySelector("input").focus();return}
  const rows=[...document.querySelectorAll("#agrows .agname")].map(i=>({from:i.dataset.from,to:i.value.trim()}));
- const j=await api("agenciesSave",{rows},{err:m=>{const x=document.getElementById("agerr");if(x)x.textContent=m}});if(j)toast(j.msg)},true);
-document.head.insertAdjacentHTML("beforeend",`<style>.agsel{min-width:130px;max-width:170px;min-height:36px;padding:4px 8px;font-size:13.5px}</style>`);
+ const j=await api("listSave",{key:b.dataset.key,rows},{err:m=>{const x=document.getElementById("agerr");if(x)x.textContent=m}});if(j)toast(j.msg)},true);
+document.head.insertAdjacentHTML("beforeend",`<style>
+.agsel{display:block;width:100%;min-width:0;min-height:32px;padding:3px 6px;font-size:12.5px;border-radius:10px;color:var(--mute)}.agsel.set{color:inherit;font-weight:600}.agsel+.agsel{margin-top:4px}
+tr[hidden]{display:none!important}
+.pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px 2px}.pager .pgs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pager button{min-height:38px;min-width:38px;padding:4px 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font-weight:600;box-shadow:none;cursor:pointer}.pager button.on{background:var(--blue);color:light-dark(#fff,#0b1020);border-color:var(--blue)}.pager button:disabled{opacity:.4;cursor:default}
+@media(min-width:821px){.ltab{width:100%}.ltab th,.ltab td{padding:8px 5px}.ltab td{font-size:13.5px;overflow-wrap:anywhere}.ltab .nocol{width:26px;color:var(--mute);font-size:12.5px;overflow-wrap:normal}
+.ltab .lsub{font-size:12.5px;margin-top:2px}.ltab .lsub.source{color:var(--mute)}.ltab .lsub a{white-space:normal!important;font-size:12.5px!important}
+.ltab td span[style*="nowrap"]{white-space:normal!important}.ltab .phone span{white-space:nowrap!important}.ltab td.note{max-width:170px}.ltab .agcell{width:122px;min-width:104px}
+.ltab .pill{white-space:normal;text-align:center}.ltab td>select[data-assign],.ltab td>select[data-stage]{min-width:92px!important;max-width:150px;font-size:12.5px;padding:3px 6px}
+.ltab td.lact{white-space:normal!important;width:214px;min-width:206px}.ltab td.lact>*{margin:2px 0;vertical-align:middle}.ltab td.lact button,.ltab td.lact select,.ltab td.lact a{min-height:34px!important;padding:3px 7px!important;font-size:12.5px;border-radius:11px!important}.ltab td.lact .delb,.ltab td.lact .editb{min-width:0;padding:3px 6px!important}.ltab td.lact select{width:142px!important;max-width:142px;min-width:0!important;letter-spacing:-.2px}}
+@media(max-width:820px){.ltab td.lact{white-space:normal!important}.ltab td.lact>*{margin:3px 2px 3px 0}.ltab .agsel{min-height:40px;font-size:14px}}
+</style>`);
+
+/* ---------- v27: editable status list (✏ Edit list… in the status dropdowns) ---------- */
+window.__closed=CLOSED;
+function syncStatuses(){if(!S||!Array.isArray(S.statuses)||!S.statuses.length)return;CLOSED.length=0;CLOSED.push("Converted",...S.statuses.filter(x=>!x.fu&&x.n!=="Converted").map(x=>x.n))}
+{const _a=applyState;applyState=st=>{_a(st);try{syncStatuses()}catch(e){}}}
+syncStatuses();
+const addEditOpt=sel=>{if(!sel||sel.querySelector('option[value="__stedit"]')||!isMgr()||guest)return;const o=document.createElement("option");o.value="__stedit";o.textContent="✏ Edit list…";sel.appendChild(o)};
+new MutationObserver(()=>{addEditOpt(document.getElementById("nst"));document.querySelectorAll("#root [data-qs]").forEach(addEditOpt)}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener("change",e=>{const s=e.target;if(!s||s.value!=="__stedit")return;e.stopImmediatePropagation();e.preventDefault();
+ s.value=s.id==="nst"?"New":(L(s.dataset.qs)||{}).status||s.options[0].value;
+ stModal(s.id==="nst")},true);
+/* opened from Add lead: keep what was typed and go back to the form afterwards */
+let stBack=null;const stReturn=()=>{const v=stBack;stBack=null;if(!v)return;const b=document.createElement("button");b.dataset.a="addlead";b.hidden=true;document.body.appendChild(b);b.click();b.remove();
+ for(const k in v){const e=document.getElementById(k);if(e&&(e.tagName!=="SELECT"||[...e.options].some(o=>o.value===v[k])))e.value=v[k]}const n=document.getElementById("nst");if(n)n.dispatchEvent(new Event("change",{bubbles:true}));const p=document.getElementById("np");if(p)p.dispatchEvent(new Event("input",{bubbles:true}))};
+function stModal(fromAdd){const list=(S.statuses||[]);stBack=fromAdd?Object.fromEntries([...document.querySelectorAll("#mbox input[id],#mbox select[id],#mbox textarea[id]")].filter(e=>!["file","checkbox"].includes(e.type)).map(e=>[e.id,e.value])):null;
+ const row=x=>{const fixed=x.n==="Converted";return `<div class="row strow" style="margin:6px 0;align-items:center;gap:10px"><input class="stname" data-from="${esc(x.n)}" value="${esc(x.n)}" ${fixed?"disabled":""} aria-label="Status name" style="flex:1"><label style="display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;margin:0"><input type="checkbox" class="stfu" ${x.fu?"checked":""} ${fixed?"disabled":""} style="width:18px;height:18px"> Follow-up date</label></div>`};
+ modal(`<h2>Status list</h2><p class="mute" style="margin:0 0 8px;font-size:13.5px">Rename a status and every lead with it changes too. Clear a box to remove it (leads keep it until changed). Tick <b>Follow-up date</b> for statuses that need a next call date. <b>New</b> and <b>Converted</b> are fixed.</p>
+ <div class="row strow" style="margin:6px 0"><input value="New" disabled style="flex:1"></div><div id="strows">${list.map(row).join("")}</div>
+ <button class="ghost" data-y="stadd" style="margin-top:6px">＋ Add status</button><p id="sterr" class="red" role="alert" style="min-height:18px"></p>
+ <div class="mfoot"><button class="ghost" ${fromAdd?'data-y="stback"':'data-a="close"'}>${fromAdd?"Back to the form":"Close"}</button><button class="pri" data-y="stsave">Save list</button></div>`)}
+document.addEventListener("click",async e=>{const b=e.target.closest('[data-y="stadd"],[data-y="stsave"],[data-y="stback"]');if(!b)return;e.preventDefault();e.stopPropagation();if(b.dataset.y==="stback")return stReturn();
+ if(b.dataset.y==="stadd"){const w=document.getElementById("strows"),conv=w.querySelector('.stname[data-from="Converted"]');const h=`<div class="row strow" style="margin:6px 0;align-items:center;gap:10px"><input class="stname" data-from="" placeholder="New status" aria-label="New status name" style="flex:1"><label style="display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;margin:0"><input type="checkbox" class="stfu" checked style="width:18px;height:18px"> Follow-up date</label></div>`;
+  if(conv)conv.closest(".strow").insertAdjacentHTML("beforebegin",h);else w.insertAdjacentHTML("beforeend",h);const ins=w.querySelectorAll('.stname[data-from=""]');ins[ins.length-1].focus();return}
+ const rows=[...document.querySelectorAll("#strows .strow")].map(r=>({from:r.querySelector(".stname").dataset.from,to:r.querySelector(".stname").value.trim(),fu:r.querySelector(".stfu").checked}));
+ const j=await api("statusesSave",{rows},{err:m=>{const x=document.getElementById("sterr");if(x)x.textContent=m}});if(j){toast(j.msg);stReturn()}},true);
+document.addEventListener("click",e=>{const a=e.target.closest("#ndup a");if(!a)return;e.preventDefault();e.stopPropagation();const h=a.getAttribute("href");close();location.hash=h.slice(1)},true);
+
+/* ---------- v29: PDF download of a lead list (row numbers + "Page 1 of 3") ---------- */
+const loadJs=u=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${u}"]`))return ok();const x=document.createElement("script");x.src=u;x.onload=ok;x.onerror=()=>{x.remove();no(new Error("load"))};document.head.appendChild(x)});
+/* The PDF's built-in font has no Tamil etc. – such text is drawn as a picture with the computer's own fonts */
+const pdfPlain=v=>String(v??"").replace(/[\u2013\u2014]/g,"-").replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/₹/g,"Rs ").replace(/…/g,"...").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu,"").replace(/[\u00a0\u202f]/g," ").trim(),pdfOdd=v=>/[^\x09\x0a\x0d\x20-\x7e\xa1-\xff]/.test(v);
+const PDFPX=10;let pdfCv=null;
+function pdfLines(txt,mm,pt){pdfCv=pdfCv||document.createElement("canvas").getContext("2d");const px=pt*0.3528*PDFPX;pdfCv.font=`${px}px Arial,"Noto Sans Tamil","Nirmala UI",sans-serif`;const max=mm*PDFPX,out=[];let cur="";
+ for(const w of txt.split(/\s+/)){let t=cur?cur+" "+w:w;if(pdfCv.measureText(t).width<=max){cur=t;continue}if(cur)out.push(cur);cur=w;while(pdfCv.measureText(cur).width>max&&cur.length>1){let k=cur.length-1;while(k>1&&pdfCv.measureText(cur.slice(0,k)).width>max)k--;out.push(cur.slice(0,k));cur=cur.slice(k)}}if(cur)out.push(cur);return out}
+function pdfPic(lines,mm,pt){const px=pt*0.3528*PDFPX,lh=px*1.15,c=document.createElement("canvas");c.width=Math.ceil(mm*PDFPX);c.height=Math.ceil(lh*lines.length+px*.3);const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.fillStyle="#222";g.font=`${px}px Arial,"Noto Sans Tamil","Nirmala UI",sans-serif`;g.textBaseline="top";lines.forEach((t,i)=>g.fillText(t,0,i*lh));return {url:c.toDataURL("image/png"),h:c.height/PDFPX}}
+async function pdfDownload(kind){const er=m=>{const x=document.getElementById("cserr");if(x)x.textContent=m},from=val("cfrom"),to=val("cto");if(from&&to&&from>to)return er("'From' must be before 'To'");
+ const ls=csvLeads(kind,from,to);if(!ls.length)return er("Nothing to download for these dates");const b=document.querySelector('[data-x="pdfgo"]');if(b){b.disabled=true;b.textContent="Making the PDF…"}
+ try{await loadJs("/vendor/jspdf.umd.min.js");await loadJs("/vendor/jspdf.plugin.autotable.min.js");
+  const ag=!LIM()&&lstOf("agencies").length,fu=kind==="followups";
+  const cols=[["#",9,(l,i)=>i+1],["ID",13,l=>l.id],["Name",34,l=>l.name],["Phone",30,l=>l.phone],["City",20,l=>l.city==="—"?"":l.city],...(fu?[]:[["Source",19,l=>l.source]]),["Status",23,l=>l.status],
+   ...(ag?[["Agency",22,l=>l.agency],["Interview",22,l=>l.iv],["CV status",24,l=>l.cv?l.cv+(l.cvEmp?" - "+l.cvEmp:""):""]]:[]),["Assigned to",22,l=>l.assigned?U(l.assigned).name:""],["Next follow-up",25,l=>l.follow?fmtDT(l.follow):""],...(fu?[["Last note",38,l=>String(lastNote(l)||"").slice(0,220)]]:[])];
+  const doc=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:"a4"}),W=277,sum=cols.reduce((a,c)=>a+c[1],0),wd=cols.map(c=>c[1]*W/sum),FS=8;
+  const nm=pdfPlain(BR().name||"CRM"),sec=fu?`Follow-ups - ${FF.sec||"All"}`:"Leads",flt=(fu?[FF.tab&&FF.tab!=="all"?FF.tab:"",FF.q?`search "${FF.q}"`:"",FF.worker?U(FF.worker).name:""]:[F.status,F.source,F.q?`search "${F.q}"`:"",F.worker?U(F.worker).name:""]).filter(Boolean).join(", ");
+  doc.setFontSize(14);doc.setFont("helvetica","bold");doc.text(`${nm} - ${sec}`,10,13);doc.setFontSize(9);doc.setFont("helvetica","normal");doc.setTextColor(100);
+  doc.text(pdfPlain(`${ls.length} lead${ls.length===1?"":"s"}${from||to?` · ${from?dmyS(from):"start"} to ${to?dmyS(to):"today"}`:""}${flt?" · "+flt:""} · made on ${fmtDT(Date.now())}`),10,18.5);
+  doc.autoTable({startY:22,margin:{left:10,right:10,top:12,bottom:13},head:[cols.map(c=>c[0])],body:ls.map((l,i)=>cols.map(c=>pdfPlain(c[2](l,i)))),
+   styles:{font:"helvetica",fontSize:FS,cellPadding:1.5,overflow:"linebreak",textColor:34,valign:"middle"},headStyles:{fillColor:[31,42,90],textColor:255,fontStyle:"bold"},alternateRowStyles:{fillColor:[246,247,250]},rowPageBreak:"avoid",
+   columnStyles:Object.fromEntries(wd.map((w,i)=>[i,{cellWidth:w}])),
+   didParseCell:h=>{if(h.section!=="body")return;const v=String(h.cell.raw||"");if(!pdfOdd(v))return;h.cell._ln=pdfLines(v,wd[h.column.index]-3,FS);h.cell.text=h.cell._ln.map(()=>" ");h.cell.styles.fillColor=[255,255,255]},
+   didDrawCell:h=>{if(!h.cell._ln)return;const w=wd[h.column.index]-3,p=pdfPic(h.cell._ln,w,FS);doc.addImage(p.url,"PNG",h.cell.x+1.5,h.cell.y+(h.cell.height-p.h)/2,w,p.h)}});
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(9);doc.setTextColor(100);doc.text(`Page ${i} of ${n}`,287,203,{align:"right"});doc.text(nm,10,203)}
+  doc.save(dlName(kind,from,to)+".pdf");close();toast(`PDF downloaded – ${ls.length} leads, ${n} page${n===1?"":"s"}`)}
+ catch(e){console.error(e);er("Could not make the PDF – check your internet and try again");if(b){b.disabled=false;b.textContent="⬇ Download PDF"}}}
+document.addEventListener("click",e=>{const b=e.target.closest('[data-x="pdfgo"]');if(!b)return;e.preventDefault();e.stopPropagation();pdfDownload(b.dataset.kind)},true);
 }
 </script>
 </body>
