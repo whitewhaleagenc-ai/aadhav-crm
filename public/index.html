@@ -2040,6 +2040,35 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-fd]");if(!
  if(k==="s"){const s=document.querySelector('[data-y="fstart"]');if(s){s.scrollIntoView({block:"center",behavior:"smooth"});s.focus({preventScroll:true})}}});
 document.addEventListener("input",e=>{const i=e.target.id;if(i==="fdq")FD.q=e.target.value;else if(i==="fdloc")FD.loc=e.target.value;else if(i==="fdmax")FD.max=e.target.value;else if(i==="fdnos")FD.nos=e.target.checked;else return;
  document.querySelectorAll('.fchips [data-fd="q"],.fchips [data-fd="loc"]').forEach(b=>{const on=flow(b.dataset.v)===flow(FD[b.dataset.fd]);b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});const d=document.getElementById("fdup");if(d)d.innerHTML=fdupHtml()});
+
+
+/* ================= v32 – side menu that slides in and out; tidy alignment ================= */
+document.head.insertAdjacentHTML("beforeend",`<style>
+.sbtn{display:none!important}.top:has(.sbtn) h1{margin-right:auto}.brand img{flex:none}.toast{color:light-dark(#fff,#10182b)}
+@media(min-width:821px){.app{transition:grid-template-columns .22s cubic-bezier(.2,.8,.3,1)}
+.sbtn{display:inline-flex!important;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;padding:0!important;flex:none;border-radius:10px}.sbtn .ic{width:20px;height:20px}
+.app>nav{width:240px;z-index:6;white-space:nowrap;transition:width .22s cubic-bezier(.2,.8,.3,1),box-shadow .22s}.app>nav a{position:relative}.app>nav .brand b{white-space:normal}.app>nav .brand>div{min-width:150px}
+.rail .app{grid-template-columns:68px minmax(0,1fr)}
+.rail .app>nav:not(:hover):not(:has(:focus-visible)){width:68px;overflow-x:hidden;scrollbar-width:none}.rail .app>nav:not(:hover):not(:has(:focus-visible))::-webkit-scrollbar{display:none}
+.rail .app>nav:not(:hover):not(:has(:focus-visible)) a{overflow:hidden;padding-left:13px;gap:20px}.rail .app>nav:not(:hover):not(:has(:focus-visible)) a .pill{position:absolute;left:25px;top:5px;margin:0;width:9px;height:9px;min-width:0;padding:0!important;font-size:0;border-radius:50%}
+.rail .app>nav:not(:hover):not(:has(:focus-visible)) .brand{padding-left:0;padding-right:0;overflow:hidden}.rail .app>nav:not(:hover):not(:has(:focus-visible)) .brand>div{visibility:hidden}.rail .app>nav:not(:hover):not(:has(:focus-visible)) .who{visibility:hidden}
+.rail .app>nav:hover,.rail .app>nav:has(:focus-visible){box-shadow:16px 0 40px -14px rgba(0,0,0,.6)!important}}
+@media(prefers-reduced-motion:reduce){.app,.app>nav{transition:none!important}}
+/* a delete button with words keeps its natural width */
+button.delb:not(:has(>.ic)),:root[data-co] button.delb:not(:has(>.ic)){width:auto;height:auto;min-height:36px!important;padding:5px 13px!important;white-space:nowrap;margin-left:6px;vertical-align:middle}td button{vertical-align:middle}
+button.warn,:root[data-co] button.warn{background:#c92f40;border:1px solid transparent;color:#fff;box-shadow:none}button.warn:not(:disabled):hover{background:#b32535}
+/* lead cards: the same left edge for every line and the same columns in every card */
+@media(min-width:821px) and (max-width:1699px){.ltab td[data-c="assigned-to"]:has(select){flex:0 0 150px;margin-left:36px}.ltab td[data-c="assigned-to"] select{max-width:none!important;width:100%}.ltab td[data-c="status"]{flex:0 0 132px}.ltab td[data-c="status"] .pill{max-width:132px}}
+@media(min-width:1040px) and (max-width:1699px){.ltab td[data-c="next-follow-up"],.ltab td[data-c="when"],.ltab td[data-c="received"]{flex:0 0 152px}.ltab td[data-c="lead"],.ltab td[data-c="candidate"]{flex:1 1 180px}}
+</style>`);
+ICP.side='<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>';
+let railSaved=null;try{railSaved=localStorage.getItem("crmRail")}catch(e){}
+const railSet=()=>{const on=railSaved===null?innerWidth<1100:railSaved==="1";document.documentElement.classList.toggle("rail",on);document.querySelectorAll(".sbtn").forEach(b=>{const t=on?"Open the side menu":"Close the side menu";b.title=t;b.setAttribute("aria-label",t);b.setAttribute("aria-expanded",String(!on))})};
+railSet();addEventListener("resize",()=>{if(railSaved===null)railSet()});
+/* who has the lead: never an empty box */
+function assignLabels(){root.querySelectorAll("select[data-assign]").forEach(s=>{if([...s.options].some(o=>o.defaultSelected))return;const l=L(s.dataset.assign),u=l&&(S.users||[]).find(x=>x.id===l.assigned),o=new Option(u?u.name:"Not assigned","",true,true);o.disabled=true;s.prepend(o);s.selectedIndex=0;s.title=u?"With "+u.name:"Choose who should handle this lead"})}
+{const _r=render;render=(...a)=>{const x=_r(...a);try{if(S&&(S.me||guest)){const t=document.querySelector("#root .app .top");if(t&&!t.querySelector(".sbtn"))t.insertAdjacentHTML("afterbegin",`<button type="button" class="ghost sbtn" data-side="1">${ic("side")}</button>`);root.querySelectorAll(".app>nav a").forEach(a=>{if(!a.title)a.title=[...a.childNodes].filter(n=>n.nodeType===3).map(n=>n.data.trim()).join(" ").trim()});railSet();assignLabels()}}catch(e){console.error(e)}return x}}
+document.addEventListener("click",e=>{if(!e.target.closest("[data-side]"))return;railSaved=document.documentElement.classList.contains("rail")?"0":"1";try{localStorage.setItem("crmRail",railSaved)}catch(e){}railSet();setTimeout(()=>{const k=document.querySelector("#mbox:not(:empty)")&&document.querySelector(".modal.open");if(!k&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||""))render()},260)});
 }
 </script>
 </body>
