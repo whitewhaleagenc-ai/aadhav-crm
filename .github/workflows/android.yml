@@ -56,8 +56,8 @@ jobs:
       - name: Publish a download (Releases)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-1.21.${{ github.run_number }}
-          name: CRM apps 1.21 (build ${{ github.run_number }})
+          tag_name: app-1.22.${{ github.run_number }}
+          name: CRM apps 1.22 (build ${{ github.run_number }})
           body: AadhavCRM.apk is for Aadhav Consultancy, CrescoraCRM.apk is for Crescora.
           files: |
             AadhavCRM.apk

@@ -440,6 +440,20 @@ app.get("/api/report.xlsx", auth, async (req, res) => {
   } catch (e) { console.error("report.xlsx", e); res.status(500).json({ error: "Could not make the Excel file" }); }
 });
 
+// The phone app plays recordings through a private link that works for 15 minutes (an audio player can't send the login)
+const PLAY_KEY = crypto.randomBytes(32);
+const playSig = (id, exp) => crypto.createHmac("sha256", PLAY_KEY).update(id + "." + exp).digest("hex");
+app.get("/api/recordings/:id/link", auth, (req, res) => {
+  const c = callFor(req); if (!c || !c.file) return res.status(404).json({ error: "Recording not found" });
+  const exp = Date.now() + 15 * 60000;
+  res.set("Cache-Control", "no-store").json({ url: `/api/play/${encodeURIComponent(c.id)}/${exp}/${playSig(c.id, exp)}` });
+});
+app.get("/api/play/:id/:exp/:sig", (req, res) => {
+  const id = String(req.params.id), exp = +req.params.exp || 0, want = Buffer.from(playSig(id, req.params.exp)), got = Buffer.from(String(req.params.sig));
+  if (exp < Date.now() || want.length !== got.length || !crypto.timingSafeEqual(want, got)) return res.sendStatus(403);
+  const c = db.prepare("SELECT file,mime FROM calls WHERE id=?").get(id); if (!c || !c.file) return res.sendStatus(404);
+  storage.send(res, c.file, c.mime).catch(e => { console.error(e); if (!res.headersSent) res.sendStatus(500); });
+});
 app.get("/api/recordings/:id", auth, (req, res) => {
   const c = callFor(req);
   if (!c || !c.file) return res.sendStatus(404);

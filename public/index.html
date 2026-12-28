@@ -1268,7 +1268,8 @@ const RGN=()=>LIM()?"Registration":"CV Scheduled";
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
  for(const N of [NAV,NAV_LIM]){add(N.Admin,"converted","Converted","leads");add(N["Sales Manager"],"converted","Converted","leads");add(N["Sales Worker"],"converted","Converted","my-leads")}
  for(const N of [NAV,NAV_LIM]){for(const [ro,af] of [["Admin","converted"],["Sales Manager","converted"],["Sales Worker","converted"]]){add(N[ro],"onboarding","Onboarding",af);add(N[ro],"regs","Registrations","onboarding");if(N===NAV)add(N[ro],"meetings","Meetings","regs")}}
- add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups")})();
+ add(NAV_LIM.Admin,"quotes","Quotations","followups");add(NAV_LIM["Sales Manager"],"quotes","Quotations","followups");
+ for(const ro of ["Admin","Sales Manager","Sales Worker"])add(NAV_LIM[ro],"calls","Calls & recordings","followups")})();
 
 /* ---------- lead page: registration box ---------- */
 function regBox(l){if(guest)return "";const r=regOf(l.id);

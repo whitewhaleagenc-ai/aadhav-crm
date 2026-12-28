@@ -41,6 +41,7 @@ public class RecService extends Service {
     private String phone = "";
     private long armedAt, startedAt;
     private boolean sawCall;
+    private int loudest;   // 0 for the whole call = the phone gave us silence
 
     /** Start recording the next call (to `phone`). */
     static void arm(Context c, String phone) {
@@ -75,7 +76,8 @@ public class RecService extends Service {
         public void run() {
             long now = System.currentTimeMillis();
             boolean inCall = inCall();
-            if (inCall && rec == null) { sawCall = true; startRec(); }
+            if (inCall && rec == null) { sawCall = true; loudest = 0; startRec(); }
+            if (rec != null) try { loudest = Math.max(loudest, rec.getMaxAmplitude()); } catch (Exception ignored) { }
             if (!inCall && sawCall) { finish(); return; }                       // call ended
             if (!sawCall && now - armedAt > WAIT_FOR_CALL_MS) { finish(); return; } // never connected
             if (rec != null && now - startedAt > MAX_CALL_MS) { finish(); return; }
@@ -139,6 +141,7 @@ public class RecService extends Service {
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString("path", out.getAbsolutePath())
                         .putLong("t0", startedAt).putLong("t1", end)
+                        .putBoolean("silent", loudest < 60 && end - startedAt > 5000)
                         .putString("phone", phone).apply();
             } else if (out != null) {
                 //noinspection ResultOfMethodCallIgnored
@@ -157,6 +160,9 @@ public class RecService extends Service {
         for (File f : fs) if (f.lastModified() < cut) //noinspection ResultOfMethodCallIgnored
             f.delete();
     }
+
+    /** True when the newest recording has no sound in it (many phones block call audio for other apps). */
+    static boolean latestSilent(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("silent", false); }
 
     /** The newest recording made by the app since `since` (ms), or null. */
     static File latest(Context c, long since) {

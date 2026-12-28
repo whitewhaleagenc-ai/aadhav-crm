@@ -519,7 +519,7 @@ const A = {
   // ---------- calls ----------
   callStart(ctx, d) { mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager", "Admin"); leadFor(ctx, d.lead); setStatus(ctx.user.id, "call"); return { quiet: true }; },
   callSave(ctx, d) {
-    mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager", "Admin");
+    role(ctx, "Sales Worker", "Sales Manager", "Admin");
     const l = leadFor(ctx, d.lead);
     need(okStatus(ctx, d.status) && d.status !== "New", "Pick a status");
     const text = str(d.note, 2000); need(text, "Add a note – it is required");
@@ -1171,7 +1171,7 @@ function run(type, ctx, data, sess) {
   if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
-  if (ctx.limited) need(["heartbeat", "callRequest", "callReqDone", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
+  if (ctx.limited) need(["heartbeat", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }

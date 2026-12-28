@@ -92,6 +92,8 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 .secttl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:4px 2px 8px}
 .err{color:var(--red);font-size:13.5px;min-height:20px;margin:8px 0 0}
 .qa{font-size:13.5px;margin:6px 0}.qa b{display:block;color:var(--mute);font-weight:600;font-size:12.5px}
+#plr{position:fixed;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}#plr[hidden]{display:none}#plr audio{width:100%;height:40px;margin-top:8px;display:block}#plr b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#plr .between>div{min-width:0}
+.play{flex:none;min-height:38px;padding:4px 14px;font-size:13.5px;border-radius:10px}
 /* ---------- Crescora: the same look as the Crescora website (dark, gold, thin borders) ---------- */
 @font-face{font-family:Inter;src:url(fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Poppins;src:url(fonts/poppins.woff2) format("woff2");font-weight:700;font-display:swap}
@@ -122,6 +124,7 @@ body.cres{--navy:#eceef3;--navy2:#d2a04a;--gold:#d2a04a;--gold2:#d2a04a;--bg:#15
 </head>
 <body>
 <div id="app"></div>
+<div id="plr" hidden></div>
 <div class="toast" id="toast"></div>
 <script src="brand.js"></script>
 <script>
@@ -230,7 +233,7 @@ async function doLogin() {
     const st = j.state, u = st && st.S.users.find(x => x.id === st.S.me);
     if (!u) throw new Error("Login failed");
     cfg = { server: b, token: j.token, demo: false }; store.set("cfg", cfg); applyState(st); loginMsg = ""; tab = "today";
-    if (NATIVE) try { Android.askPermissions(); } catch (e) {}
+    if (NATIVE) { store.set("permLater", false); permSheet(); }
     render(); toast("Welcome, " + u.name.split(" ")[0]);
     if (deepLead) { const d = deepLead; deepLead = null; callLead(d); }
   } catch (e) { err(e.message === "Failed to fetch" ? "Can't reach the server – check your internet" : e.message); }
@@ -308,7 +311,7 @@ function todayView() {
    ${LIM() ? `<div class="stats"><div class="stat" data-a="allleads" role="button"><b>${myLeads().length}</b><span>All leads ›</span></div><div class="stat" data-a="tab" data-id="follow" role="button"><b>${fu.length}</b><span>Follow-ups ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>` : `<div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>`}
    <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
-   <button class="ghost wide" style="margin:6px 0 14px" data-a="recup">${isCres() ? `<span style="display:inline-flex;gap:8px;align-items:center">${ICON.up} Upload a call recording</span>` : "⬆ Upload a call recording"}</button>
+   ${LIM() ? `<button class="ghost wide" style="margin:6px 0 10px" data-a="recs"><span style="display:inline-flex;gap:8px;align-items:center"><span style="width:18px;height:18px;display:inline-flex">${ICON.phone}</span> Calls &amp; recordings</span></button>` : ""}<button class="ghost wide" style="margin:${LIM() ? "0 0 14px" : "6px 0 14px"}" data-a="recup">${isCres() ? `<span style="display:inline-flex;gap:8px;align-items:center">${ICON.up} Upload a call recording</span>` : "⬆ Upload a call recording"}</button>
    ${nw ? `<div class="card"><div class="between"><h2>New leads to call</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="newleads">All</button></div>${myLeads().filter(l => l.status === "New").slice(0, 4).map(l => leadRow(l)).join("")}</div>` : ""}</main>`;
 }
 function breakBox(br) {
@@ -360,7 +363,7 @@ function detailView() {
    <div class="card"><h2>Add call recordings</h2><p class="mute small" style="margin:2px 0 6px">Pick one or more recordings for ${esc(l.name)}.</p>
     <label for="mrat">Date &amp; time of the call</label><input id="mrat" type="datetime-local" value="${localDT(Date.now())}">
     <label class="gold wide" data-a="noop" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;margin-top:10px;cursor:pointer;font-weight:700">${isCres() ? ICON.up + "&nbsp; " : "⬆ "}Choose recordings<input type="file" multiple accept="audio/*" data-multirec="${esc(l.id)}" style="display:none"></label></div>
-   ${calls.length ? `<div class="card"><h2>Calls</h2>${calls.map(c => `<div class="note between"><span><b>${dmy(c.t)}, ${hm(c.t)}</b><br><small>${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small ${c.rec ? "green" : c.dur > 0 ? "red" : "mute"}">${c.rec ? "Recording ✓" : c.dur > 0 ? "No recording" : "No answer"}</span></div>`).join("")}</div>` : ""}</main></div>`;
+   ${calls.length ? `<div class="card"><h2>Calls</h2>${calls.map(c => `<div class="note between"><span><b>${dmy(c.t)}, ${hm(c.t)}</b><br><small>${dur(c.dur)} · ${esc(c.status)}</small></span>${recTag(c)}</div>`).join("")}</div>` : ""}</main></div>`;
 }
 function resultSheet() {
   const s = sheet, l = L(s.lead); if (!l) return "";
@@ -386,14 +389,39 @@ function recCard() {
   return `<div class="card"><div class="between"><h2>Call recording</h2>${chip(ok ? "Converted" : "Call back").replace(/>[^<]+</, ">" + (ok ? "On" : "Off") + "<")}</div>
    <p class="mute small" style="margin:4px 0 0">${ok ? "Calls you make with 📞 Call in this app are recorded and attached to the lead when you save the call." : "Turn this on once so the app records calls made from it – useful on phones (like Moto) where the phone's own recordings can't be read."}</p>
    ${step(r.mic && r.phone, "Allow microphone and phone", `<button class="ghost" style="flex:none;min-height:38px;padding:4px 12px;font-size:13px" data-a="recperm">Allow</button>`)}
-   ${step(r.acc, "Turn on <b>Aadhav CRM call recording</b> in Accessibility", `<button class="pri" style="flex:none;min-height:38px;padding:4px 12px;font-size:13px" data-a="recacc">Open</button>`)}
-   ${r.acc ? "" : `<p class="mute small" style="margin:8px 0 0">In Settings open <b>Accessibility</b> → <b>Installed apps</b> (or Downloaded apps) → <b>Aadhav CRM call recording</b> → turn it on. Android shows a warning – it's expected; the app reads nothing on your screen.</p>`}
+   ${step(r.acc, `Turn on <b>${appName()} call recording</b> in Accessibility`, `<button class="pri" style="flex:none;min-height:38px;padding:4px 12px;font-size:13px" data-a="recacc">Open</button>`)}
+   ${r.acc ? "" : `<p class="mute small" style="margin:8px 0 0">In Settings open <b>Accessibility</b> → <b>Installed apps</b> (or Downloaded apps) → <b>${appName()} call recording</b> → turn it on. Android shows a warning – it's expected; the app reads nothing on your screen.</p>`}
    ${ok ? `<p class="mute small" style="margin:8px 0 0">Tip: put the call on speaker so the customer's voice is clear. Tell customers the call may be recorded.</p>` : ""}</div>`;
 }
-window.onRecStatus = () => { if (tab === "me" && !sheet && !openLead) render(); };
+/* ---------- permissions: all asked together at login, then a checklist of what is still off ---------- */
+const appName = () => APP.cres ? "Crescora CRM" : "Aadhav CRM";
+const PERMS = [["call", "Phone calls", "Dial the lead when you press Call"], ["phone", "Phone status", "Know when a call starts and ends"], ["log", "Call log", "Fill in the talk time"], ["mic", "Microphone", "Record your calls"], ["files", "Music and audio", "Find call recordings on the phone"], ["notif", "Notifications", "Show when a call is being recorded"]];
+let permBlocked = false;
+const permMissing = r => PERMS.filter(p => r[p[0]] === false);
+function permSheet(auto) {   // auto = the app was opened while already logged in
+  const r = recState(); if (!r || r.call === undefined) return;
+  const miss = permMissing(r); if (!miss.length && r.acc) return;
+  if (auto && store.get("permLater", false)) return;
+  if (sheet || deepLead) return;
+  permBlocked = false; sheet = { type: "perms" };
+  if (miss.length) try { Android.askPermissions(); } catch (e) {}
+}
+function permsView() {
+  const r = recState() || {}, miss = permMissing(r), btn = (a, t, c) => `<button class="${c}" style="flex:none;min-height:40px;padding:4px 14px;font-size:13.5px" data-a="${a}">${t}</button>`;
+  const row = (on, t, d, b) => `<div class="note between"><span><b>${t}</b><small style="margin:2px 0 0">${d}</small></span>${on ? '<span class="green" style="font-weight:700;flex:none">✓ On</span>' : b}</div>`;
+  const all = !miss.length && r.acc;
+  return `<div class="sheet"><div><div class="handle"></div><h2>${all ? "Everything is on" : "Allow permissions"}</h2><p class="mute small" style="margin:4px 0 8px">${all ? "The app is ready to call and record." : "The app needs these to call leads and record the calls."}</p>
+   ${PERMS.map(([k, t, d]) => row(r[k] !== false, t, d, btn(permBlocked ? "permset" : "permask", permBlocked ? "Settings" : "Allow", "ghost"))).join("")}
+   ${row(r.acc, "Call recording", `Android asks you to turn this on by hand`, btn("recacc", "Turn on", "pri"))}
+   ${permBlocked && miss.length ? `<p class="mute small" style="margin:10px 0 0">Android no longer asks for some of these. Tap <b>Settings</b> → <b>Permissions</b> and allow them.</p>` : ""}
+   ${r.acc ? "" : `<div class="mute small" style="margin:10px 0 0"><b>For call recording:</b> tap Turn on → <b>Installed apps</b> (or Downloaded apps) → <b>${appName()} call recording</b> → switch it on.<br>If it is grey or says "Restricted setting": <button class="ghost" style="min-height:34px;padding:2px 10px;font-size:13px;margin-top:6px" data-a="permset">Open app settings</button> → ⋮ at the top → <b>Allow restricted settings</b>, then try again.</div>`}
+   <div class="row" style="margin-top:16px">${miss.length && !permBlocked ? '<button class="pri" style="flex:2" data-a="permask">Allow all</button>' : ""}<button class="${all || !miss.length || permBlocked ? "pri" : "ghost"}" data-a="permdone">${all ? "Done" : "Later"}</button></div></div></div>`;
+}
+window.onRecStatus = blocked => { if (blocked !== undefined) permBlocked = !!blocked; if (sheet && sheet.type === "perms" || tab === "me" && !sheet && !openLead) render(); };
+let recSilent = false;   // the app recorded, but the phone gave it no sound
 function recBox() {
   const r = recPick;
-  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.own ? "recorded by the app" : r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${NATIVE ? "No recording found yet." : "No file chosen."}</span>`}${recMore.length ? `<span class="small green" style="display:block;margin-top:2px">+ ${recMore.length} more recording${recMore.length > 1 ? "s" : ""} will be added</span>` : ""}</div>
+  return `<div style="flex:1;min-width:0">${r ? `<b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</b><span class="mute">${r.size ? (r.size / 1048576).toFixed(1) + " MB · " : ""}${r.own ? "recorded by the app" : r.auto ? "found automatically" : "chosen by you"}</span>` : `<span class="mute">${recSilent ? "This phone blocked the sound. Record with the phone's own call recorder, then tap Find or Choose." : NATIVE ? "No recording found yet." : "No file chosen."}</span>`}${recMore.length ? `<span class="small green" style="display:block;margin-top:2px">+ ${recMore.length} more recording${recMore.length > 1 ? "s" : ""} will be added</span>` : ""}</div>
    ${NATIVE ? `<button class="ghost" style="flex:none;min-height:38px;padding:4px 10px;font-size:13px" data-a="findrec">Find</button>` : ""}<label class="ghost" style="margin:0;flex:none;min-height:38px;padding:8px 10px;font-size:13px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);font-weight:600">${r ? "+ Add" : "Choose"}<input id="rfile" type="file" multiple accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label>`;
 }
 function callSheet() {
@@ -411,7 +439,7 @@ function render() {
   const app = $("app"); document.body.classList.toggle("cres", isCres()); { const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = isCres() ? "#25262b" : "#0f2350"; }
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
-  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
+  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "perms" ? permsView() : sheet.type === "recs" ? callsSheet() : sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
   if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
   if (!openLead && !sheet) window.scrollTo(0, y);
   dutyFx();
@@ -432,8 +460,29 @@ function dutyFx() {
 }
 function syncFollow() { const s = $("rs"), w = $("rfw"); if (s && w) w.style.display = CLOSED.includes(s.value) ? "none" : ""; }
 
+/* ---------- listen to a recording in the app ---------- */
+const recTag = c => c.rec ? `<button class="gold play" data-a="play" data-id="${esc(c.id)}" aria-label="Play recording">▶ Play</button>` : `<span class="small ${c.dur > 0 ? "red" : "mute"}" style="flex:none">${c.dur > 0 ? "No recording" : "No answer"}</span>`;
+async function playRec(id) {
+  if (cfg.demo) return toast("Not available in the demo");
+  const c = S.calls.find(x => x.id === id), l = c && L(c.lead); if (!c) return;
+  try {
+    const j = await req("/api/recordings/" + encodeURIComponent(id) + "/link"), p = $("plr");
+    p.innerHTML = `<div class="between"><div><b>${esc(l ? l.name : "Recording")}</b><span class="mute small">${dmy(c.t)}, ${hm(c.t)}</span></div><button class="ghost" style="flex:none;min-height:36px;padding:4px 12px;font-size:13px" data-a="playclose">Close</button></div><audio controls autoplay src="${esc(base() + j.url)}"></audio>`;
+    p.hidden = false; p.querySelector("audio").addEventListener("error", () => toast("This phone can't play that recording"));
+  } catch (e) { toast(e.message); }
+}
+function stopPlay() { const p = $("plr"); if (p) { const a = p.querySelector("audio"); if (a) a.pause(); p.innerHTML = ""; p.hidden = true; } }
+function callsSheet() {
+  const all = S.calls.filter(c => seesAll() || c.worker === S.me).sort((a, b) => b.t - a.t), only = sheet.only, cs = (only ? all.filter(c => c.rec) : all).slice(0, 100);
+  return `<div class="sheet" data-a="closesheet"><div style="min-height:60vh;padding-bottom:140px"><div class="handle"></div><h2>Calls &amp; recordings</h2>
+   <div class="chips" style="margin-top:10px"><button class="${only ? "" : "on"}" data-a="recall">All calls <span class="mute" style="font-weight:500">${all.length}</span></button><button class="${only ? "on" : ""}" data-a="reconly">With recording <span class="mute" style="font-weight:500">${all.filter(c => c.rec).length}</span></button></div>
+   ${cs.length ? cs.map(c => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc((L(c.lead) || { name: "Deleted lead" }).name)}</b><small style="margin:2px 0 0">${dmy(c.t)}, ${hm(c.t)}${c.dur ? " · " + dur(c.dur) : ""} · ${esc(c.status)}${seesAll() ? " · " + esc(U(c.worker).name) : ""}</small></span>${recTag(c)}</div>`).join("") : `<div class="empty">${only ? "No recordings yet." : "No calls yet."}</div>`}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
+}
+
 /* ---------- calls ---------- */
 async function startCall(id) {
+  stopPlay(); recSilent = false;
   const l = L(id); if (!l) return;
   if (!LIM() && !isAdmin()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
   if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
@@ -459,7 +508,9 @@ function afterCall(n = 0) {   // the app came back to the front after a call
 function findRec(quiet) {
   if (!NATIVE || !pend) return;
   let r = ""; try { r = Android.findRecording(pend.t0, digits(pend.phone)); } catch (e) {}
-  if (r) { recPick = Object.assign(JSON.parse(r), { auto: true }); } else if (!quiet) toast("No new recording found. Turn on call recording, or choose the file.");
+  recSilent = false;
+  if (r) { const x = JSON.parse(r); if (x.silent) recSilent = true; else recPick = Object.assign(x, { auto: true }); }
+  if (recSilent) { if (!quiet) toast("This phone blocked the sound of the call"); } else if (!r) if (!quiet) toast("No new recording found. Turn on call recording, or choose the file.");
   const b = $("recbox"); if (b) b.innerHTML = recBox();
 }
 async function saveCall() {
@@ -470,13 +521,12 @@ async function saveCall() {
   if (!CLOSED.includes(status) && !follow) return err("Next follow-up date and time is required");
   if (follow && follow < Date.now() - 300000) return err("The next follow-up must be in the future");
   const s = sheet, rec = recPick, lead = s.lead, more = recMore, t0 = pend ? pend.t0 : Date.now(); recMore = [];
-  if (LIM()) { const t0 = pend ? pend.t0 : Date.now(); const j = await act("leadUpdate", { lead, status, note: durS > 0 ? `${note} (Talk time ${dur(durS)})` : note, follow }, { err }); if (j) { sheet = null; pend = null; store.set("pend", null); recPick = null; render(); if (rec) uploadLeadRec(lead, rec, t0); if (more.length) multiRec(lead, more, t0 + 1000); } else recMore = more; return; }
   const j = await act("callSave", { lead, dur: durS, t0: pend ? pend.t0 : Date.now(), status, note, follow }, { err, noRender: true });
   if (!j) { recMore = more; return; }
   sheet = null; pend = null; store.set("pend", null); recPick = null; render();
   if (rec) uploadRec(j.callId, rec);
   if (more.length) multiRec(lead, more, t0 + 1000);
-  else if (durS > 0) toast("Call saved – no recording attached");
+  else if (!rec && durS > 0) toast("Call saved – no recording attached");
 }
 function uploadRec(callId, rec) {
   if (cfg.demo) { DEMO.markRec(callId); applyState(DEMO.state()); render(); return toast("Recording uploaded (demo)"); }
@@ -550,7 +600,14 @@ document.addEventListener("click", async e => {
       const j = await act("leadUpdate", { lead: sheet.lead, status: st, note: note || ("Status: " + st), follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
-    case "recperm": try { Android.askRecPermissions(); } catch (e) {} return;
+    case "recs": sheet = { type: "recs", only: false }; return render();
+    case "recall": case "reconly": if (sheet) sheet.only = a === "reconly"; return render();
+    case "play": return playRec(id);
+    case "playclose": return stopPlay();
+    case "permask": try { Android.askPermissions(); } catch (e) {} return;
+    case "permset": try { Android.openAppSettings(); } catch (e) {} return;
+    case "permdone": store.set("permLater", true); sheet = null; return render();
+    case "recperm": store.set("permLater", false); permSheet(); return render();
     case "recacc": try { Android.openAccessibility(); } catch (e) {} return;
     case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
     case "pass": return act("passwordChange", { old: $("pold").value, password: $("pnew").value }, { err: m => { $("pperr").textContent = m; } });
@@ -693,7 +750,7 @@ window.onSharedAudio = j => {
 function goBack() { if (sheet) { sheet = null; render(); return true; } if (openLead) { openLead = null; render(); return true; } if (S && tab !== "today") { tab = "today"; render(); return true; } return false; }
 window.onBack = () => goBack();
 ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
-window.onAppResume = () => { visible = true; lastTouch = Date.now(); if (S) { load(true); afterCall(); } };
+window.onAppResume = () => { visible = true; lastTouch = Date.now(); if (S) { load(true); afterCall(); if (sheet && sheet.type === "perms") render(); } };
 window.onAppPause = () => { visible = false; };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") window.onAppResume(); else window.onAppPause(); });
 
@@ -750,7 +807,7 @@ const DEMO = (() => {
 /* ---------- start ---------- */
 (async () => {
   if (cfg.demo) { DEMO.reset(); applyState(DEMO.state()); render(); return; }
-  if (cfg.token) { $("app").innerHTML = '<div class="login"><p class="mute" style="text-align:center">Loading…</p></div>'; await load(); if (!S) render(); if (pend && S) { sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } }
+  if (cfg.token) { $("app").innerHTML = '<div class="login"><p class="mute" style="text-align:center">Loading…</p></div>'; await load(); if (!S) render(); if (pend && S) { sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } else if (S && NATIVE) { permSheet(true); if (sheet) render(); } }
   else render();
 })();
 </script>

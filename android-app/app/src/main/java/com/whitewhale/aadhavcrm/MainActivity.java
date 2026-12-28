@@ -93,7 +93,6 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl("file:///android_asset/index.html");
-        askPerms();
         handleIntent(getIntent());
     }
 
@@ -216,10 +215,13 @@ public class MainActivity extends Activity {
         return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
     }
 
+    /** Everything the app needs, asked together right after login. */
     private void askPerms() {
-        String[] wanted = {Manifest.permission.CALL_PHONE, Manifest.permission.READ_CALL_LOG, audioPermission()};
+        String[] wanted = {Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.RECORD_AUDIO, audioPermission()};
         List<String> missing = new ArrayList<>();
         for (String p : wanted) if (!has(p)) missing.add(p);
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) missing.add(Manifest.permission.POST_NOTIFICATIONS);
         if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), REQ_PERMS);
     }
 
@@ -309,6 +311,7 @@ public class MainActivity extends Activity {
             o.put("name", f.getName());
             o.put("size", f.length());
             o.put("own", true);
+            if (RecService.latestSilent(this)) o.put("silent", true);
             return o.toString();
         } catch (Exception e) {
             return "";
@@ -322,6 +325,10 @@ public class MainActivity extends Activity {
             o.put("acc", CallAccess.isOn(this));
             o.put("mic", has(Manifest.permission.RECORD_AUDIO));
             o.put("phone", has(Manifest.permission.READ_PHONE_STATE));
+            o.put("call", has(Manifest.permission.CALL_PHONE));
+            o.put("log", has(Manifest.permission.READ_CALL_LOG));
+            o.put("files", has(audioPermission()));
+            o.put("notif", Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS));
             return o.toString();
         } catch (Exception e) {
             return "{}";
@@ -339,7 +346,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        js("window.onRecStatus&&window.onRecStatus()");
+        boolean blocked = false;   // denied for good: Android will not show the question again
+        for (int i = 0; i < permissions.length && i < results.length; i++)
+            if (results[i] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permissions[i])) blocked = true;
+        js("window.onRecStatus&&window.onRecStatus(" + blocked + ")");
     }
 
     private static String readAll(InputStream in) throws IOException {
@@ -433,6 +443,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void askRecPermissions() {
             runOnUiThread(MainActivity.this::askRecPerms);
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+                } catch (Exception e) {
+                    js("window.toast&&toast('Open Settings → Apps on your phone')");
+                }
+            });
         }
 
         @JavascriptInterface
