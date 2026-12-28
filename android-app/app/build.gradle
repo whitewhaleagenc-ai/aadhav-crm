@@ -10,8 +10,8 @@ android {
         applicationId 'com.whitewhale.aadhavcrm'
         minSdk 24
         targetSdk 34
-        versionCode 21
-        versionName '1.20'
+        versionCode 22
+        versionName '1.21'
     }
 
     // Two apps from the same code: same server, own name, icon and logo
