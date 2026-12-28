@@ -1998,7 +1998,7 @@ function fitTables(){const ph=innerWidth<=600;root.querySelectorAll("table").for
 let fxView=null,fxT=0,fxWho=null;
 {const _r=render;render=(...a)=>{const on=document.querySelector("#root nav"),ny=on?on.scrollTop:0,nx=on?on.scrollLeft:0,x=_r(...a);
  try{deco(root);if(S&&S.me)fitTables();const nv=document.querySelector("#root nav");if(nv){if(on){nv.scrollTop=ny;nv.scrollLeft=nx}else{const c=nv.querySelector("a.on");if(c&&c.offsetTop>nv.clientHeight-80)nv.scrollTop=c.offsetTop-nv.clientHeight/2}}
-  const k=S&&S.me?view+"|"+(view==="followups"?FF.sec:"")+(FV?FV.id:""):null;if(k&&k!==fxView){root.querySelectorAll(".tabs2,.fusec,.fchips,.ltab tbody,.lx tbody").forEach(p=>[...p.children].slice(0,14).forEach((c,i)=>c.style.setProperty("--i",i)));root.classList.add("fxin");clearTimeout(fxT);fxT=setTimeout(()=>root.classList.remove("fxin"),950);countUp()}fxView=k}catch(e){console.error(e)}return x}}
+  const k=S&&S.me?view+"|"+(view==="followups"?FF.sec:/leads$/.test(view)?F.status:"")+(FV?FV.id:""):null;if(k&&k!==fxView){root.querySelectorAll(".tabs2,.fusec,.fchips,.ltab tbody,.lx tbody").forEach(p=>[...p.children].slice(0,14).forEach((c,i)=>c.style.setProperty("--i",i)));root.classList.add("fxin");clearTimeout(fxT);fxT=setTimeout(()=>root.classList.remove("fxin"),950);countUp()}fxView=k}catch(e){console.error(e)}return x}}
 function countUp(){if(document.hidden||matchMedia("(prefers-reduced-motion:reduce)").matches)return;root.querySelectorAll(".kpi .n").forEach(n=>{if(n.children.length||!/^\d{1,6}$/.test(n.textContent.trim()))return;const to=+n.textContent,t0=performance.now();if(to<2)return;
  const f=t=>{const p=Math.min(1,(t-t0)/450);n.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f);setTimeout(()=>{n.textContent=to},700)})}
 
@@ -2120,6 +2120,17 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 @container (max-width:560px){.lxh{display:flex;flex-wrap:wrap;gap:6px 10px;padding:12px 4px}.lxc.no{display:none}.lxc.who{flex:1 1 calc(100% - 175px)}.lxq{order:1}.lxc.st{order:2}.lxc.wh{order:3;flex:1 1 60%}.lxc.nt{order:4;flex:1 1 100%}.lxhd .lxc:not(.tick):not(.who){display:none}.lxhd{padding:0 4px 8px}.lxn{padding:0 4px}.lxf{grid-template-columns:1fr 1fr}.lxa{justify-content:flex-start}.lxm{flex:1 1 100%}.lx .lxq button,.lx .lxa button,.lx .lxa a:not(.lsub a),.lx .lxa select{height:40px;min-height:40px}.lx .lxb{width:40px}}
 @media(prefers-reduced-motion:reduce){.lxo,.lxn,.lxb .ic{transition:none!important}}
 </style>`);
+
+/* ================= v34 – Leads and My leads split into status sections, like Follow-ups ================= */
+function leadSecs(me){const a=F.from?new Date(F.from+"T00:00").getTime():0,z=F.to?new Date(F.to+"T23:59:59").getTime():9e15,k=F.dk==="follow"?"follow":"created",m={};let n=0;
+ scope(me).forEach(l=>{if((F.q&&!leadMatch(l,F.q))||(F.worker&&l.assigned!==F.worker)||(F.source&&l.source!==F.source)||((F.from||F.to)&&!(l[k]&&l[k]>=a&&l[k]<=z)))return;n++;m[l.status]=(m[l.status]||0)+1});
+ const names=[...new Set([...STS(),...Object.keys(m)])].filter(s=>m[s]||F.status===s),b=(v,t,c)=>`<button type="button" role="tab" aria-selected="${F.status===v}" class="${F.status===v?"on":""}" data-lsec="${esc(v)}">${esc(t)} <span>${c}</span></button>`;
+ return `<div class="fusec" role="tablist" aria-label="Lead status sections">${b("","All",n)}${names.map(s=>b(s,s,m[s]||0)).join("")}</div>`}
+for(const k of ["leads","my-leads"]){const base=VIEWS[k];VIEWS[k]=me=>leadSecs(me)+base(me)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-lsec]");if(!b)return;F.status=b.dataset.lsec;SEL.clear();const x=b.parentElement.scrollLeft;render();const n=document.querySelector("#root .fusec");if(n)n.scrollLeft=x});
+document.head.insertAdjacentHTML("beforeend",`<style>@media(max-width:820px){.fusec{flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}.fusec button{flex:none}}</style>`);
+document.head.insertAdjacentHTML("beforeend",`<style>.regtabs:has([data-y="srctab"]){flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 8px;margin-bottom:8px;scrollbar-width:thin;scrollbar-color:rgba(140,150,175,.35) transparent}.regtabs [data-y="srctab"]{flex:none;font-size:13px;min-height:32px;height:32px;padding:2px 12px}</style>`);
+document.addEventListener("click",e=>{if(!e.target.closest('[data-y="srctab"]'))return;const n=document.querySelector('#root [data-y="srctab"].on');if(n)n.parentElement.scrollLeft=n.offsetLeft-n.parentElement.offsetLeft-80});
 }
 </script>
 </body>
