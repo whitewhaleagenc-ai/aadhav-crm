@@ -116,7 +116,7 @@ body.cres{--navy:#eceef3;--navy2:#d2a04a;--gold:#d2a04a;--gold2:#d2a04a;--bg:#15
 .cres .av{background:rgba(210,160,74,.15);color:#d2a04a}.cres .toast{background:#d2a04a;color:#17130a;font-weight:600;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .cres .sheet{background:rgba(0,0,0,.62)}.cres .sheet>div{background:#1e1f24;border-top:1px solid var(--line);border-radius:18px 18px 0 0}.cres .rec{background:#1c1d22;border:1px solid var(--line)}
 .cres .chip{background:#33353c;color:#d5d9e2;font-weight:600}.cres .c-New{background:#1d2f4d;color:#93c5fd}.cres .c-Interested{background:#3a3019;color:#d2a04a}.cres .c-Follow-up{background:#2e2545;color:#c4a8ff}.cres .c-Call-back{background:#41321c;color:#f0a647}.cres .c-Discussion-scheduled,.cres .c-Discussion-done{background:#12324a;color:#7dd3fc}.cres .c-Converted{background:#143a28;color:#6ee7a8}.cres .c-Not-interested,.cres .c-Drop,.cres .c-Junk{background:#452329;color:#ff9d9d}.cres .c-Busy{background:#43291c;color:#fdba74}
-.cres .sw{background:#1c1d22;border:1px solid var(--line);border-radius:30px;color:var(--ink);font-weight:600}.cres .sw .knob{background:#4a4d57}.cres .sw.on .knob{background:#16a34a}.cres .sw.on{border-color:#16a34a}.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
+.cres .sw{background:#1c1d22;border:1px solid var(--line);border-radius:30px;color:var(--ink);font-weight:600}.cres .sw .knob{background:#4a4d57}.cres .sw.on .knob{background:#16a34a}.cres .sw.on{border-color:#16a34a}.cres .row>div{min-width:0}.cres .row input{min-width:0;width:100%}.cres .row input[type=date]{padding-left:10px;padding-right:8px;font-size:14px}.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
 .cl{padding:15px 0;border-bottom:1px solid #34363d}.cl:first-child{padding-top:2px}.cl:last-child{border:0;padding-bottom:2px}
 .cl .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}.cl .hd b{font-size:15.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.cl .hd .chip{flex:none;margin-top:1px;white-space:normal;text-align:center;max-width:42%}
 .cl .ml{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--mute);margin-top:5px;min-width:0}.cl .ml svg{width:15px;height:15px;flex:none;margin-top:3px;opacity:.85}.cl .ml>span{min-width:0;overflow-wrap:anywhere}.cl .ml.ph>span{color:var(--ink);font-size:14.5px}.cl .ml.nt>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d5d9e2}
@@ -164,6 +164,15 @@ function restorePlace() {   // the phone may close the app during a call: come b
 const callsNow = () => S.calls.filter(c => isToday(c.t) && (seesAll() || c.worker === S.me));
 const callsTotal = () => Object.entries(S.callTotals || {}).reduce((a, [u, n]) => a + (seesAll() || u === S.me ? n : 0), 0);
 /* Everyone who checks in, with today's status (admin and manager) */
+const h12 = v => { const [h, m] = String(v).split(":").map(Number); return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+const ofTime = () => h12(S.settings.late || "09:30") + " to " + h12(S.settings.end || "18:00");
+const earlyOut = t => { const [h, m] = String(S.settings.end || "18:00").split(":").map(Number), d = new Date(t); return d.getHours() * 60 + d.getMinutes() < h * 60 + m; };
+const onLeave = uid => { const d = ymd(Date.now()); return S.leaves.some(x => x.u === uid && x.status === "Approved" && x.from <= d && x.to >= d); };
+const leaveReqs = () => LIM() && seesAll() ? S.leaves.filter(x => x.u !== S.me && x.status === "Pending" && (isAdmin() || U(x.u).role === "Sales Worker")) : [];
+function leaveReqCard() {
+  if (!LIM() || !seesAll()) return ""; const ls = leaveReqs();
+  return `<div class="card"><h2>Leave requests</h2>${ls.length ? ls.map(x => `<div class="note"><b>${esc(U(x.u).name)}</b><small style="margin:2px 0 0">${esc(x.type)} · ${dmyS(x.from)}${x.to !== x.from ? " to " + dmyS(x.to) : ""}</small><div style="margin:4px 0 0">${esc(x.reason || "")}</div><div class="row" style="margin-top:10px"><button class="pri" data-a="lvyes" data-id="${esc(x.id)}">Approve</button><button class="ghost" data-a="lvno" data-id="${esc(x.id)}">Reject</button></div></div>`).join("") + '<p class="mute small" style="margin:10px 0 0">To move their follow-ups to another person, approve on the website.</p>' : '<div class="empty">No leave requests waiting.</div>'}</div>`;
+}
 function teamList() {
   return S.users.filter(u => u.role !== "Admin").map(u => { const ev = S.log.filter(e => e.u === u.id && (e.type === "checkin" || e.type === "checkout") && isToday(e.t)).sort((a, b) => a.t - b.t), last = ev[ev.length - 1], first = ev.find(e => e.type === "checkin");
     return { id: u.id, name: u.name, role: u.role, on: !!last && last.type === "checkin", last, first, today: S.calls.filter(c => c.worker === u.id && isToday(c.t)).length, total: (S.callTotals || {})[u.id] || 0 }; });
@@ -171,7 +180,7 @@ function teamList() {
 function teamSheet() {
   const ls = teamList();
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Team today</h2><p class="mute small" style="margin:2px 0 8px">${ls.filter(u => u.on).length} of ${ls.length} checked in</p>
-   ${ls.map(u => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc(u.name)}</b><small style="margin:2px 0 0">${u.first ? `In ${hm(u.first.t)}${u.on ? "" : ` · Out ${hm(u.last.t)}`} · ` : ""}${u.today} calls today · ${u.total} in total</small></span><span class="small ${u.on ? "green" : "mute"}" style="flex:none;font-weight:700">${u.on ? "● Checked in" : u.first ? "Checked out" : "Not checked in"}</span></div>`).join("") || '<div class="empty">No team members yet.</div>'}
+   ${ls.map(u => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc(u.name)}</b><small style="margin:2px 0 0">${u.first ? `In ${hm(u.first.t)}${lateMark(u.first.t) ? ' <b class="red">Late</b>' : ""}${u.on ? "" : ` · Out ${hm(u.last.t)}${earlyOut(u.last.t) ? " (left early)" : ""}`} · ` : ""}${u.today} calls today · ${u.total} in total</small></span><span class="small ${u.on ? "green" : "mute"}" style="flex:none;font-weight:700">${u.on ? "● Checked in" : u.first ? "Checked out" : onLeave(u.id) ? "On leave" : "Not checked in"}</span></div>`).join("") || '<div class="empty">No team members yet.</div>'}
    <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
 }
 const calledAt = id => S.calls.reduce((m, c) => c.lead === id && isToday(c.t) && c.t > m ? c.t : m, 0);
@@ -342,7 +351,7 @@ function todayView() {
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
   }
   /* Crescora: check in and out like Aadhav; calls are never blocked by it */
-  if (LIM() && !isAdmin()) att = `<div class="card attcard"><h2>${on ? "Checked in" : ci ? "Checked out" : "Not checked in yet"}</h2><div class="mute small">${on ? `On since ${hm(lp.t)}${punchesToday().length > 1 ? ` · first check-in ${hm(ci.t)}` : ""}` : ci ? `Out since ${hm(lp.t)} · first check-in ${hm(ci.t)}` : "Tap the switch when you start work."}</div><button class="sw${on ? " on" : ""}" role="switch" aria-checked="${on}" data-a="${on ? "checkout" : "checkin"}"><span class="knob"></span>${on ? "ON · Checked in" : ci ? "OFF · Tap to check in again" : "OFF · Tap to check in"}</button></div>`;
+  if (LIM() && !isAdmin()) att = `<div class="card attcard"><h2>${on ? "Checked in" : ci ? "Checked out" : "Not checked in yet"}</h2><div class="mute small">${on ? `On since ${hm(lp.t)}${punchesToday().length > 1 ? ` · first check-in ${hm(ci.t)}` : ""}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}` : ci ? `Out since ${hm(lp.t)} · first check-in ${hm(ci.t)}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}` : `Tap the switch when you start work. Office time ${ofTime()}.`}</div><button class="sw${on ? " on" : ""}" role="switch" aria-checked="${on}" data-a="${on ? "checkout" : "checkin"}"><span class="knob"></span>${on ? "ON · Checked in" : ci ? "OFF · Tap to check in again" : "OFF · Tap to check in"}</button></div>`;
   const team = teamList(), tile = (a, i, n, t) => `<div class="stat" data-a="${a}"${i ? ` data-id="${i}"` : ""} role="button"><b>${n}</b><span>${t} ›</span></div>`;
   const next = fu.slice(0, 4);
   return topBar((ST && ST.brands && ST.brands[ST.co] && ST.brands[ST.co].name) || "Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
@@ -376,7 +385,7 @@ function meView() {
   const u = me(), bal = balance(), lv = S.leaves.filter(l => l.u === S.me).slice(0, 8);
   return topBar("Me", u.desig || u.role || "Sales Worker") + `<main>
    <div class="card"><div class="row" style="gap:14px"><div class="av" style="width:56px;height:56px;font-size:20px;flex:none">${esc(ini(u.name))}</div><div><h2>${esc(u.name)}</h2><div class="mute small">${esc(u.emp || "")} · ${esc(u.desig || "")}</div><div class="mute small">${esc(u.phone || "")} ${u.email ? "· " + esc(u.email) : ""}</div></div></div></div>
-   ${LIM() ? "" : `<div class="card"><div class="between"><h2>Leave</h2><span class="mute small">${bal.casual} casual · ${bal.sick} sick left</span></div>
+   ${leaveReqCard()}${LIM() && isAdmin() ? "" : `<div class="card"><div class="between"><h2>Leave</h2><span class="mute small">${bal.casual} casual · ${bal.sick} sick left</span></div>
     <label for="lvt">Type</label><select id="lvt">${LEAVE_TYPES.map(t => `<option>${t}</option>`).join("")}</select>
     <div class="row"><div><label for="lvf">From</label><input id="lvf" type="date" value="${ymd(Date.now() + 864e5)}"></div><div><label for="lvto">To</label><input id="lvto" type="date" value="${ymd(Date.now() + 864e5)}"></div></div>
     <label for="lvr">Reason</label><input id="lvr" placeholder="Short reason"><p class="err" id="lverr"></p><button class="pri wide" data-a="leave">Apply for leave</button>
@@ -470,7 +479,7 @@ function callSheet() {
 }
 function tabsBar() {
   const fuDue = followUps().filter(l => l.follow < Date.now() + 36e5).length, nw = myLeads().filter(l => l.status === "New").length;
-  const T = [["today", "Today", ICON.home, 0], ["leads", "Leads", ICON.leads, nw], ["follow", "Follow-ups", ICON.follow, fuDue], ["me", "Me", ICON.me, 0]];
+  const T = [["today", "Today", ICON.home, 0], ["leads", "Leads", ICON.leads, nw], ["follow", "Follow-ups", ICON.follow, fuDue], ["me", "Me", ICON.me, leaveReqs().length]];
   return `<nav class="tabs">${T.map(([k, n, i, c]) => `<button class="${tab === k ? "on" : ""}" data-a="tab" data-id="${k}">${i}${n}${c ? `<span class="dot">${c > 99 ? "99+" : c}</span>` : ""}</button>`).join("")}</nav>`;
 }
 function render() {
@@ -652,6 +661,8 @@ document.addEventListener("click", async e => {
     case "permdone": store.set("permLater", true); sheet = null; return render();
     case "recperm": store.set("permLater", false); permSheet(); return render();
     case "recacc": try { Android.openAccessibility(); } catch (e) {} return;
+    case "lvyes": return act("leaveDecide", { id, status: "Approved" });
+    case "lvno": if (confirmTwice(el, "Tap again to reject")) return act("leaveDecide", { id, status: "Rejected" }); return;
     case "leave": return act("leaveApply", { type: $("lvt").value, from: $("lvf").value, to: $("lvto").value || $("lvf").value, reason: $("lvr").value.trim() }, { err: m => { $("lverr").textContent = m; } });
     case "pass": return act("passwordChange", { old: $("pold").value, password: $("pnew").value }, { err: m => { $("pperr").textContent = m; } });
     case "logout": sheet = { type: "logout" }; return render();

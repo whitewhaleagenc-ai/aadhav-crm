@@ -137,6 +137,12 @@ const DEFAULT_SETTINGS = {
   breaks: [{ key: "tea1", name: "Tea break 1", min: 20 }, { key: "tea2", name: "Tea break 2", min: 20 }, { key: "lunch", name: "Lunch", min: 60 }],
 };
 
+// Connected companies (Crescora): office time 9:30 AM to 6:00 PM, set once; the admin can change it later
+for (const c of db.prepare("SELECT id, settings FROM companies WHERE is_main=0").all()) {
+  let s = {}; try { s = JSON.parse(c.settings || "{}") || {}; } catch {}
+  if (!s.end) db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify({ ...s, late: "09:30", end: "18:00" }), c.id);
+}
+
 // Small column additions for older databases
 for (const sql of ["ALTER TABLE quotes ADD COLUMN token TEXT", "ALTER TABLE regs ADD COLUMN onb TEXT", "ALTER TABLE sessions ADD COLUMN scope TEXT", "ALTER TABLE leads ADD COLUMN agency TEXT", "ALTER TABLE leads ADD COLUMN iv TEXT", "ALTER TABLE leads ADD COLUMN cv TEXT", "ALTER TABLE leads ADD COLUMN cv_emp TEXT"]) { try { db.exec(sql); } catch (e) { /* already there */ } }
 

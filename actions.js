@@ -537,7 +537,7 @@ const A = {
   del(ctx, d) {
     role(ctx, "Admin", "Sales Manager");
     const adm = ctx.role === "Admin", co = ctx.co.id, id = str(d.id, 40), k = d.kind;
-    if (ctx.limited) need(["lead", "note", "followup", "logout"].includes(k), "Not available in this workspace", 403);
+    if (ctx.limited) need(["lead", "note", "followup", "logout", "leave", "punch"].includes(k), "Not available in this workspace", 403);
     if (k === "lead") {
       const l = leadFor(ctx, id);
       const calls = rowsOf("SELECT * FROM calls WHERE co=? AND lead=?", co, l.id), notes = rowsOf("SELECT * FROM notes WHERE co=? AND lead=?", co, l.id);
@@ -671,7 +671,7 @@ const A = {
 
   // ---------- leave ----------
   leaveApply(ctx, d) {
-    mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
+    role(ctx, "Sales Worker", "Sales Manager");
     need(LEAVE_TYPES.includes(d.type), "Pick a leave type");
     need(isDate(d.from) && isDate(d.to || d.from), "Pick the dates");
     const to = d.to || d.from; need(to >= d.from, "End date is before start date");
@@ -684,7 +684,7 @@ const A = {
     return { msg: "Leave request sent to your manager" };
   },
   leaveDecide(ctx, d) {
-    mainOnly(ctx); role(ctx, "Admin", "Sales Manager");
+    role(ctx, "Admin", "Sales Manager");
     const x = db.prepare("SELECT * FROM leaves WHERE id=? AND co=?").get(str(d.id, 40), ctx.co.id);
     need(x && x.status === "Pending", "Request not found");
     need(x.u !== ctx.user.id, "You can't decide your own leave");
@@ -712,6 +712,12 @@ const A = {
   settingsSave(ctx, d) {
     role(ctx, "Admin");
     const s = settingsOf(ctx.co.id);
+    if (ctx.limited && d.office) {   // office time and leave days of a connected company
+      const hm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || ""), days = (v, t) => { v = Math.round(+v); need(Number.isFinite(v) && v >= 0 && v <= 365, "Enter the " + t + " leave days"); return v; };
+      need(hm(d.late) && hm(d.end), "Enter the office start and end time"); need(d.end > d.late, "The end time must be after the start time");
+      s.late = d.late; s.end = d.end; s.casual = days(d.casual, "casual"); s.sick = days(d.sick, "sick");
+      db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(s), ctx.co.id); return { msg: "Office time saved" };
+    }
     if (ctx.limited) {
       need(d.upi !== undefined, "Not available in this workspace", 403);
       const u = str(d.upi, 80); need(!u || /^[\w.\-]{2,}@[a-zA-Z][\w.]{1,}$/.test(u), "Check the UPI ID (like name@okhdfcbank)"); s.upi = u; s.upiName = str(d.upiName, 60);
@@ -1171,7 +1177,7 @@ function run(type, ctx, data, sess) {
   if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
-  if (ctx.limited) need(["heartbeat", "checkin", "checkout", "punchSeen", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
+  if (ctx.limited) need(["heartbeat", "leaveApply", "leaveDecide", "checkin", "checkout", "punchSeen", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
