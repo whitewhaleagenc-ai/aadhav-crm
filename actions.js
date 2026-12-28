@@ -414,6 +414,20 @@ const A = {
     note(ctx, l.id, text);
     return { msg: `${l.name}: ${text}` };
   },
+  // Contact details of one employer (Interview → Employee Details)
+  employerSave(ctx, d) {
+    role(ctx, "Admin", "Sales Manager");
+    const name = str(d.name, 60), old = str(d.from, 60), st = J(company(ctx.co.id).settings, {});
+    need(name, "Enter the employer name");
+    const list = agenciesOf(ctx.co.id).slice(), same = list.find(x => x.toLowerCase() === name.toLowerCase());
+    if (!old) { need(!same, `"${same}" is already in the list`); need(list.length < 60, "The list is full"); list.push(name); }
+    else need(old === name && list.includes(old), "Employer not found", 404);
+    let phone = ""; if (str(d.phone)) { phone = mobileAny(d.phone); need(phone, "Check the phone number (add the country code outside India)"); }
+    const email = str(d.email, 120); need(!email || isEmail(email), "Check the email");
+    st.agencies = list; st.employers = { ...(st.employers || {}), [name]: { contact: str(d.contact, 80), phone, email, place: str(d.place, 120), note: str(d.note, 300) } };
+    db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(st), ctx.co.id);
+    return { msg: `${name} saved` };
+  },
   leadAgency(ctx, d) { return A.leadField(ctx, { id: d.id, field: "agency", value: d.agency }); },
   // Edit one of the dropdown lists (admin + manager). rows = [{from, to}]; from "" = new; to "" = removed.
   listSave(ctx, d) {
@@ -430,6 +444,11 @@ const A = {
     }
     renameAll(ctx.co.id, "leads", L.col, ren);
     if (key === "agencies") renameAll(ctx.co.id, "leads", "cv_emp", ren);
+    if (key === "agencies" && ren.length) { // keep each employer's contact details with its new name
+      const s0 = J(company(ctx.co.id).settings, {}), old = s0.employers || {}, nw = { ...old };
+      ren.forEach(([f]) => delete nw[f]); ren.forEach(([f, t]) => { if (old[f]) nw[t] = old[f]; }); s0.employers = nw;
+      db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(s0), ctx.co.id);
+    }
     const st = J(company(ctx.co.id).settings, {}); st[key] = list;
     db.prepare("UPDATE companies SET settings=? WHERE id=?").run(JSON.stringify(st), ctx.co.id);
     return { msg: `${L.title} list saved (${list.length})` };

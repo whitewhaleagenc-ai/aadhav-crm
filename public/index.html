@@ -1260,6 +1260,8 @@ function regStage(r){
  return [r.amount?"Send payment QR":"Enter amount","wait"]}
 const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${esc(t)}</span>`};
 
+/* Aadhav calls this "CV Scheduled"; Crescora keeps "Registration" */
+const RGN=()=>LIM()?"Registration":"CV Scheduled";
 /* nav */
 (()=>{const add=(arr,k,t,after)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===after);arr.splice(i<0?arr.length:i+1,0,[k,t])};
  for(const N of [NAV,NAV_LIM]){add(N.Admin,"converted","Converted","leads");add(N["Sales Manager"],"converted","Converted","leads");add(N["Sales Worker"],"converted","Converted","my-leads")}
@@ -1268,8 +1270,8 @@ const stageTag=r=>{const [t,c]=regStage(r);return `<span class="stage ${c}">${es
 
 /* ---------- lead page: registration box ---------- */
 function regBox(l){if(guest)return "";const r=regOf(l.id);
- if(r)return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration ${stageTag(r)}</h3><div class="mute" style="font-size:13px">${[r.job,r.country,r.amount?inr(r.amount):""].filter(Boolean).map(esc).join(" · ")||"Details not added yet"}</div><button class="pri" style="margin-top:10px" data-y="regopen" data-id="${esc(r.id)}">Open registration</button></div>`;
- if(l.status==="Converted")return `<div class="regsec" style="margin-top:14px"><h3>📝 Registration</h3><p class="mute" style="margin:0;font-size:13px">This lead is converted. Start the registration to send the payment QR and schedule the interview.</p><button class="pri" style="margin-top:10px" data-y="regstart" data-lead="${esc(l.id)}">Start registration</button></div>`;
+ if(r)return `<div class="regsec" style="margin-top:14px"><h3>📝 ${RGN()} ${stageTag(r)}</h3><div class="mute" style="font-size:13px">${[r.job,r.country,r.amount?inr(r.amount):""].filter(Boolean).map(esc).join(" · ")||"Details not added yet"}</div><button class="pri" style="margin-top:10px" data-y="regopen" data-id="${esc(r.id)}">${LIM()?"Open registration":"Open"}</button></div>`;
+ if(l.status==="Converted")return `<div class="regsec" style="margin-top:14px"><h3>📝 ${RGN()}</h3><p class="mute" style="margin:0;font-size:13px">This lead is converted. Start here to collect documents, send the payment QR and schedule the interview.</p><button class="pri" style="margin-top:10px" data-y="regstart" data-lead="${esc(l.id)}">Start</button></div>`;
  return ""}
 
 /* ---------- registrations page ---------- */
@@ -1288,7 +1290,7 @@ VIEWS.regs=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id);
 
 function regModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead),mgr=isMgr(),paid=r.pay==="Paid",iv=r.iv||{},upi=S.settings.upi;
  const sec=(n,title,done,lock,body)=>`<div class="regsec ${done?"done":""} ${lock?"lock":""}"><h3><span class="num">${done?"✓":n}</span>${title}</h3>${body}</div>`;
- modal(`<div class="wide"><div class="row"><h2 style="margin:0">Registration · ${esc(l.name)}</h2><span class="sp"></span>${stageTag(r)}</div>
+ modal(`<div class="wide"><div class="row"><h2 style="margin:0">${RGN()} · ${esc(l.name)}</h2><span class="sp"></span>${stageTag(r)}</div>
  <p class="mute" style="margin:4px 0 0;font-size:13px">${esc(r.id)} · ${esc(l.phone)}${l.email?" · "+esc(l.email):""} · started ${fmtDT(r.created)}</p>
  ${onbSec(r)}
  ${sec(1,"Registration details",!!r.amount,false,`<div class="row"><div style="flex:2;min-width:180px"><label for="rjob">Job / position</label><input id="rjob" value="${esc(r.job)}" placeholder="e.g. Electrician"></div><div style="flex:1;min-width:140px"><label for="rcty">Country / city</label><input id="rcty" value="${esc(r.country)}" placeholder="e.g. Dubai"></div><div style="flex:1;min-width:130px"><label for="ramt">Amount (₹)</label><input id="ramt" inputmode="numeric" value="${r.amount||""}" ${paid?"disabled":""} oninput="this.value=this.value.replace(/\\D/g,'')"></div></div>
@@ -1615,7 +1617,7 @@ function onbModal(id){const r=regById(id);if(!r)return close();const l=L(r.lead)
  <div class="onbl">${ONB.map(([k,t])=>`<label style="display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line,#e5e7eb);font-weight:500"><input type="checkbox" data-onb="${k}" ${(o.items||[]).includes(k)?"checked":""} ${o.doneAt&&paid?"disabled":""} style="width:20px;height:20px;min-height:0">${t}</label>`).join("")}</div>
  <label for="onbn" style="margin-top:10px">Note (optional)</label><input id="onbn" value="${esc(o.note||"")}" placeholder="e.g. passport expires next year">
  <p id="oerr" class="red" style="min-height:18px;margin:8px 0 0"></p>
- <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" data-y="onbsave" data-id="${esc(r.id)}">Save</button>${mgr&&!o.doneAt?`<button class="pri" data-y="onbdone" data-id="${esc(r.id)}">✓ Onboarding finished</button>`:""}${mgr&&o.doneAt&&!paid?`<button class="ghost" data-y="onbundo" data-id="${esc(r.id)}">Reopen</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(r.id)}">Registration ›</button><button data-y="closego">Close</button></div></div>`)}
+ <div class="row" style="gap:8px;flex-wrap:wrap"><button class="ghost" data-y="onbsave" data-id="${esc(r.id)}">Save</button>${mgr&&!o.doneAt?`<button class="pri" data-y="onbdone" data-id="${esc(r.id)}">✓ Onboarding finished</button>`:""}${mgr&&o.doneAt&&!paid?`<button class="ghost" data-y="onbundo" data-id="${esc(r.id)}">Reopen</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(r.id)}">${RGN()} ›</button><button data-y="closego">Close</button></div></div>`)}
 const onbItems=()=>[...document.querySelectorAll("#mbox [data-onb]")].filter(x=>x.checked).map(x=>x.dataset.onb);
 const oerr=m=>{const e=document.getElementById("oerr");if(e)e.textContent=m;else toast(m)};
 VIEWS.onboarding=me=>{const all=(S.regs||[]).filter(r=>L(r.lead)&&L(r.lead).id),pend=all.filter(r=>curStage(r)==="onb"),fin=all.filter(r=>curStage(r)!=="onb"&&onbOf(r).doneAt);
@@ -1629,7 +1631,7 @@ const MTG_MODES=["Zoom","Google Meet","Phone call","Office visit","WhatsApp vide
 const mtgsOf=rid=>(S.meetings||[]).filter(m=>m.reg===rid).sort((a,b)=>a.at-b.at);
 const nextMtg=rid=>mtgsOf(rid).find(m=>m.status==="Scheduled"&&m.at>Date.now()-3600e3);
 const mtgTag=m=>`<span class="stage ${m.status==="Done"?"ok":m.status==="Scheduled"?"wait":"bad"}">${esc(m.status)}</span>`;
-function mtgSec(r){if(LIM())return "";const ms=mtgsOf(r.id),nx=nextMtg(r.id);return `<div class="regsec"><h3>📅 Meetings with the candidate</h3>${nx?`<p style="margin:0">Next: <b>${fmtDT(nx.at)}</b> · ${esc(nx.mode)}</p>`:`<p class="mute" style="margin:0;font-size:13.5px">No upcoming meeting.</p>`}${ms.length?`<p class="mute" style="margin:4px 0 0;font-size:12.5px">${ms.length} meeting${ms.length>1?"s":""} in total</p>`:""}<div class="regbtns"><button class="pri" data-y="mtgnew" data-reg="${esc(r.id)}">+ Schedule next meeting</button>${ms.length?`<a class="ghost" href="#meetings" data-y="closego" style="display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:14px;text-decoration:none">All meetings</a>`:""}</div></div>`}
+function mtgSec(r){if(LIM()||!mtgsOf(r.id).length)return "";const ms=mtgsOf(r.id),nx=nextMtg(r.id);return `<div class="regsec"><h3>📅 Meetings with the candidate</h3>${nx?`<p style="margin:0">Next: <b>${fmtDT(nx.at)}</b> · ${esc(nx.mode)}</p>`:`<p class="mute" style="margin:0;font-size:13.5px">No upcoming meeting.</p>`}${ms.length?`<p class="mute" style="margin:4px 0 0;font-size:12.5px">${ms.length} meeting${ms.length>1?"s":""} in total</p>`:""}<div class="regbtns"><button class="pri" data-y="mtgnew" data-reg="${esc(r.id)}">+ Schedule next meeting</button>${ms.map(m=>`<button class="ghost" data-y="mtgopen" data-id="${esc(m.id)}" data-reg="${esc(m.reg)}">${fmtDT(m.at)} · ${esc(m.status)}</button>`).join("")}</div></div>`}
 function mtgModal(rid,mid){const r=regById(rid);if(!r)return close();const l=L(r.lead),m=mid?(S.meetings||[]).find(x=>x.id===mid):null,last=mtgsOf(rid).slice(-1)[0]||{};
  const mode=m?m.mode:(last.mode||"Zoom");
  modal(`<div class="wide"><h2 style="margin:0">${m?"Meeting":"Schedule next meeting"} · ${esc(l.name)}</h2><p class="mute" style="margin:4px 0 10px;font-size:13px">${esc(l.phone)}</p>
@@ -1638,7 +1640,7 @@ function mtgModal(rid,mid){const r=regById(rid);if(!r)return close();const l=L(r
  <label for="mgpl">Place / phone (optional)</label><input id="mgpl" value="${esc(m?m.place:"")}" placeholder="e.g. Office, 2nd floor">
  <label for="mgnt">Agenda / note (optional)</label><input id="mgnt" value="${esc(m?m.note:"")}" placeholder="e.g. Document check, visa update">
  <p id="mgerr" class="red" style="min-height:18px;margin:8px 0 0"></p>
- <div class="row" style="gap:8px;flex-wrap:wrap"><button class="pri" data-y="mtgsave" data-reg="${esc(rid)}" data-id="${m?esc(m.id):""}">${m?"Save":"Schedule"}</button>${m?`<button class="wa" data-y="mtgwa" data-id="${esc(m.id)}">📲 Send to candidate</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(rid)}">Registration ›</button><button data-y="closego">Close</button></div>
+ <div class="row" style="gap:8px;flex-wrap:wrap"><button class="pri" data-y="mtgsave" data-reg="${esc(rid)}" data-id="${m?esc(m.id):""}">${m?"Save":"Schedule"}</button>${m?`<button class="wa" data-y="mtgwa" data-id="${esc(m.id)}">📲 Send to candidate</button>`:""}<span class="sp"></span><button class="ghost" data-y="regopen" data-id="${esc(rid)}">${RGN()} ›</button><button data-y="closego">Close</button></div>
  ${m&&m.sentAt?`<p class="mute" style="font-size:12.5px;margin:8px 0 0">Sent to the candidate ${fmtDT(m.sentAt)}</p>`:""}</div>`)}
 function mtgText(m){const l=L(m.lead);return `Hello ${(l.name||"").split(" ")[0]},\n\nYour next meeting with ${BR().name} is scheduled.\n\n📅 ${fmtDT(m.at)} (India time)\n📍 ${m.mode}${m.place?" – "+m.place:""}${m.link?"\n🔗 Join: "+m.link:""}${m.note?"\n📝 "+m.note:""}\n\nPlease be on time. Reply here if you need to change it.\n– ${BR().name}`}
 let MT="up";
@@ -1791,7 +1793,7 @@ function pageTable(t){const i=t.dataset.pg,rows=[...t.tBodies[0].rows],n=rows.le
  const show=[...new Set([1,p-2,p-1,p,p+1,p+2,pages])].filter(x=>x>=1&&x<=pages).sort((a,b)=>a-b);let last=0;
  const b=(x,txt,dis,cur)=>`<button type="button" data-y="pg" data-t="${i}" data-n="${x}" ${dis?"disabled":""} ${cur?'class="on" aria-current="page"':""}>${txt}</button>`;
  nav.innerHTML=`<span class="mute">${(p-1)*PG_SIZE+1}–${Math.min(n,p*PG_SIZE)} of ${n}</span><span class="pgs">${b(p-1,"‹ Prev",p===1)}${show.map(x=>{const gap=x-last>1&&last?'<span class="mute">…</span>':"";last=x;return gap+b(x,x,false,x===p)}).join("")}${b(p+1,"Next ›",p===pages)}</span>`}
-function tidyTables(){if(!S||!S.me)return;const sig=JSON.stringify([view,F,FF,CF]);if(sig!==PG.sig){PG.sig=sig;PG.p={}}
+function tidyTables(){if(!S||!S.me)return;const sig=JSON.stringify([view,F,FF,CF,window.__iq]);if(sig!==PG.sig){PG.sig=sig;PG.p={}}
  const wide=window.innerWidth>820;
  document.querySelectorAll("#root table").forEach((t,ti)=>{if(t.dataset.tidy||!t.tHead||!t.tBodies[0])return;t.dataset.tidy="1";const hr=t.tHead.rows[0];if(!hr)return;
   const rows=[...t.tBodies[0].rows],isEmpty=r=>r.cells.length===1&&r.cells[0].colSpan>1,names=()=>[...hr.cells].map(h=>h.textContent.trim());
@@ -1819,7 +1821,7 @@ document.addEventListener("change",async e=>{const s=e.target.closest&&e.target.
  if(s.value==="__edit"){s.value=old;return listModal(LCOLS.find(c=>c.f===f))}
  const d=f==="cvEmp"?{id,field:"cv",value:l.cv,emp:s.value}:{id,field:f,value:s.value};
  if(f==="cv"&&s.value&&s.value!=="Collected"&&!l.cvEmp&&l.agency)d.emp=l.agency;
- const j=await api("leadField",d,{silent:true,keepModal:true});if(!j)s.value=old;else toast(j.msg)},true);
+ const j=await api("leadField",d,{silent:true,keepModal:true});if(!j)s.value=old;else{toast(j.msg);if(document.getElementById("cvm"))cvModal(id)}},true);
 function listModal(c){modal(`<h2>${c.t} list</h2><p class="mute" style="margin:0 0 8px;font-size:13.5px">Rename a name here and every lead using it changes too. Clear a box to remove it from the list (leads keep it until changed).</p>
  <div id="agrows">${lstOf(c.k).map(a=>`<div class="row" style="margin:6px 0"><input class="agname" data-from="${esc(a)}" value="${esc(a)}" maxlength="60" aria-label="Name" style="flex:1"></div>`).join("")}</div>
  <button class="ghost" data-y="agadd" style="margin-top:6px">＋ Add</button>
@@ -2131,6 +2133,75 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-lsec]");if
 document.head.insertAdjacentHTML("beforeend",`<style>@media(max-width:820px){.fusec{flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}.fusec button{flex:none}}</style>`);
 document.head.insertAdjacentHTML("beforeend",`<style>.regtabs:has([data-y="srctab"]){flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 8px;margin-bottom:8px;scrollbar-width:thin;scrollbar-color:rgba(140,150,175,.35) transparent}.regtabs [data-y="srctab"]{flex:none;font-size:13px;min-height:32px;height:32px;padding:2px 12px}</style>`);
 document.addEventListener("click",e=>{if(!e.target.closest('[data-y="srctab"]'))return;const n=document.querySelector('#root [data-y="srctab"].on');if(n)n.parentElement.scrollLeft=n.offsetLeft-n.parentElement.offsetLeft-80});
+
+/* ================= v35 – Aadhav: two pages, CV Status and Interview (instead of Converted, Onboarding, Registrations, Meetings) ================= */
+const OLDV={converted:"cv-status",onboarding:"cv-status",regs:"cv-status",meetings:"interview"};
+(()=>{for(const ro of ["Admin","Sales Manager","Sales Worker"]){const n=NAV[ro],i=n.findIndex(x=>OLDV[x[0]]);const keep=n.filter(x=>!OLDV[x[0]]);keep.splice(i<0?3:i,0,["cv-status","CV Status"],["interview","Interview"]);NAV[ro]=keep}})();
+NAVIC["cv-status"]="clip";NAVIC.interview="users";
+{const _r=render;render=(...a)=>{if(S&&S.me&&!guest&&!LIM()&&OLDV[view]){view=OLDV[view];history.replaceState(null,"","#"+view)}return _r(...a)}}
+const CVQ={tab:"",q:"",w:"",st:""},IVQ={tab:"col",q:""};window.__iq=[CVQ,IVQ];
+const isCol=l=>/collect/i.test(l.cv||""),isShr=l=>/shar/i.test(l.cv||""),empOf=l=>l.cvEmp||l.agency||"",empInfo=n=>((S.settings||{}).employers||{})[n]||{};
+const cands=me=>scope(me).slice().sort((a,b)=>(b.created||0)-(a.created||0)),inProc=l=>l.status==="Converted"||!!regOf(l.id);
+const tabBar=(attr,cur,items)=>`<div class="fusec" role="tablist">${items.map(([k,t,n])=>`<button type="button" role="tab" aria-selected="${cur===k}" class="${cur===k?"on":""}" ${attr}="${esc(k)}">${esc(t)}${n===undefined?"":` <span>${n}</span>`}</button>`).join("")}</div>`;
+const who=l=>`<b>${esc(l.name||"—")}</b><br><span class="mute">${esc(l.city||"—")} · ${esc(l.id)}</span><br>${esc(l.phone||"")}`;
+const withW=l=>l.assigned?esc((U(l.assigned)||{}).name||"—"):'<span class="mute">Not assigned</span>';
+const stPillOf=l=>`<span class="pill ${(/class="pill ([^"]*)"/.exec(typeof stPill==="function"?stPill(l.status):"")||[])[1]||""}">${esc(l.status)}</span>`;
+const cOpen=l=>`<button class="ghost" data-cvo="${esc(l.id)}">Open</button>`;
+const fldSel=(l,f)=>colSelect(l,LCOLS.find(c=>c.f===f));
+const cvTable=(heads,rows,empty)=>`<div class="card scroll cvt"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")||`<tr><td colspan="${heads.length}" class="mute" style="padding:22px 6px">${empty}</td></tr>`}</tbody></table></div>`;
+const srch=(id,q,extra)=>`<div class="cvs"><div class="cvsi">${ic("search")}<input id="${id}" type="search" autocomplete="off" value="${esc(q)}" placeholder="Search by mobile number, name, email, city or lead ID" aria-label="Search candidates"></div>${extra||""}</div>`;
+
+/* ---------- CV Status: every candidate ---------- */
+VIEWS["cv-status"]=me=>{const all=cands(me),cvs=lstOf("cvs"),used=[...new Set([...cvs,...all.map(l=>l.cv).filter(Boolean)])],n=f=>all.filter(f).length,q=CVQ.q.trim(),mgr=isMgr();
+ let ls=q?all.filter(l=>leadMatch(l,q)):CVQ.tab==="@p"?all.filter(inProc):CVQ.tab==="@n"?all.filter(l=>!l.cv):CVQ.tab?all.filter(l=>l.cv===CVQ.tab):all;
+ if(CVQ.w)ls=ls.filter(l=>l.assigned===CVQ.w);const proc=!q&&CVQ.tab==="@p";
+ const tabs=[["","All candidates",all.length],["@p","CV Scheduled",n(inProc)],...used.map(c=>[c,"CV "+c,n(l=>l.cv===c)]),["@n","No CV status",n(l=>!l.cv)]];
+ const reg=l=>{const r=regOf(l.id);return r?`<div class="cvstage">${mgr?stageSel(r):stageTag(r)}</div>`:l.status==="Converted"?`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start</button>`:""};
+ const body=proc?cvTable(["#","Candidate","CV status","Stage","Documents","Payment",""],ls.map((l,i)=>{const r=regOf(l.id),d=r?(onbOf(r).items||[]).length:0;return `<tr><td class="cvn" data-l="#">${i+1}</td><td data-l="Candidate">${who(l)}</td><td data-l="CV status" class="cvsel">${fldSel(l,"cv")}</td><td data-l="Stage">${reg(l)}</td><td data-l="Documents">${r?`<button class="ghost" data-y="onbopen" data-id="${esc(r.id)}">${d}/${ONB.length}</button>`:"—"}</td><td data-l="Payment">${r?`${r.amount?inr(r.amount)+"<br>":""}${r.pay==="Paid"?'<span class="stage ok">Paid</span>':r.pay==="QR sent"?'<span class="stage wait">QR sent</span>':'<span class="mute">Not sent</span>'}`:"—"}</td><td>${r?`<button class="pri" data-y="regopen" data-id="${esc(r.id)}">Open</button>`:cOpen(l)}</td></tr>`}),"No one here yet. When a lead is marked Converted, it comes here.")
+ :cvTable(["#","Candidate","Lead status","CV status","Interview","With",""],ls.map((l,i)=>`<tr><td class="cvn" data-l="#">${i+1}</td><td data-l="Candidate">${who(l)}</td><td data-l="Lead status">${stPillOf(l)}</td><td data-l="CV status" class="cvsel">${fldSel(l,"cv")}</td><td data-l="Interview" class="cvsel">${fldSel(l,"iv")}</td><td data-l="With">${withW(l)}</td><td>${cOpen(l)}</td></tr>`),q?`No candidate matches “${esc(q)}”`:"No candidates here");
+ return `<p class="mute" style="margin:0 0 12px">${me.role==="Sales Worker"?"All your candidates.":"All candidates."} Search, then change the CV status or interview from the dropdown. It saves at once.</p>
+ ${srch("cvq",CVQ.q,mgr?`<select id="cvw" aria-label="Worker"><option value="">All workers</option>${workers().map(w=>`<option value="${esc(w.id)}" ${CVQ.w===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>`:"")}
+ ${tabBar("data-cvt",q?"\u0000":CVQ.tab,tabs)}<p class="mute" style="margin:-4px 0 10px;font-size:13px">${ls.length} candidate${ls.length===1?"":"s"}${q?" found in all candidates":""}</p>${body}`};
+
+/* ---------- Interview: CV Collected, CV Shared, Employee Details, Candidate Details ---------- */
+VIEWS.interview=me=>{const all=cands(me),q=IVQ.q.trim(),t=IVQ.tab,mgr=isMgr(),m=ls=>q?ls.filter(l=>leadMatch(l,q)):ls,col=all.filter(isCol),shr=all.filter(isShr);
+ const ivd=l=>{const r=regOf(l.id);return r&&r.iv?`${fmtDT(r.iv.at)}<br><span class="mute">${esc(r.iv.status)}</span>${r.iv.link?`<br><a href="${esc(r.iv.link)}" target="_blank" rel="noopener">Join link</a>`:""}`:'<span class="mute">Not set</span>'};
+ const head=tabBar("data-ivt",t,[["col","CV Collected",col.length],["shr","CV Shared",shr.length],["emp","Employee Details"],["cand","Candidate Details",all.length]]);
+ let b="";
+ if(t==="col"||t==="shr"){/* a search looks at every candidate, so nobody seems to be missing */const ls=q?m(all):t==="col"?col:shr;
+  b=(q?`<p class="mute" style="margin:0 0 10px;font-size:13px">${ls.length} found in all candidates</p>`:"")+cvTable(["#","Candidate","CV status","Interview","Interview date","With",""],ls.map((l,i)=>`<tr><td class="cvn" data-l="#">${i+1}</td><td data-l="Candidate">${who(l)}</td><td data-l="CV status" class="cvsel">${fldSel(l,"cv")}</td><td data-l="Interview" class="cvsel">${fldSel(l,"iv")}</td><td data-l="Interview date">${ivd(l)}</td><td data-l="With">${withW(l)}</td><td>${cOpen(l)}</td></tr>`),q?`No candidate matches “${esc(q)}”`:t==="col"?"No CV is marked Collected yet. Search a candidate above and set the CV status to Collected.":"No CV is marked Shared yet. Search a candidate above and set the CV status to Shared.")}
+ else if(t==="cand"){const ls=m(all);b=cvTable(["#","Candidate","Email","Status","CV / Interview","Documents","With",""],ls.map((l,i)=>{const r=regOf(l.id);return `<tr><td class="cvn" data-l="#">${i+1}</td><td data-l="Candidate">${who(l)}</td><td data-l="Email" class="cvem">${l.email?`<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`:'<span class="mute">—</span>'}</td><td data-l="Status">${stPillOf(l)}</td><td data-l="CV / Interview">${esc(l.cv||"—")}${l.cvEmp?` <span class="mute">to ${esc(l.cvEmp)}</span>`:""}<br><span class="mute">${esc(l.iv||"No interview")}</span></td><td data-l="Documents">${r?(onbOf(r).items||[]).length+"/"+ONB.length:'<span class="mute">—</span>'}</td><td data-l="With">${withW(l)}</td><td>${cOpen(l)}</td></tr>`}),q?`No candidate matches “${esc(q)}”`:"No candidates yet")}
+ else{const names=[...new Set([...lstOf("agencies"),...all.map(l=>l.cvEmp),...all.map(l=>l.agency)].filter(Boolean))].filter(n=>!q||(n+" "+Object.values(empInfo(n)).join(" ")).toLowerCase().includes(q.toLowerCase()));
+  const staff=(S.users||[]).filter(u=>["Sales Worker","Sales Manager"].includes(u.role)&&u.active!==false&&u.active!==0&&(mgr||u.id===me.id)&&(!q||(u.name+" "+(u.phone||"")).toLowerCase().includes(q.toLowerCase())));
+  b=`<div class="row" style="margin:0 0 10px"><h2 style="margin:0">Employers</h2><span class="sp"></span>${mgr?'<button class="pri" data-empe="">+ Add employer</button>':""}</div>`+cvTable(["Employer","Contact person","Phone / email","Place","CVs shared",""],names.map(n=>{const e=empInfo(n);return `<tr><td data-l="Employer"><b>${esc(n)}</b>${e.note?`<br><span class="mute">${esc(e.note)}</span>`:""}</td><td data-l="Contact person">${esc(e.contact||"—")}</td><td data-l="Phone / email" class="cvem">${e.phone?`<a href="tel:${esc(e.phone.replace(/\s/g,""))}">${esc(e.phone)}</a>`:""}${e.phone&&e.email?"<br>":""}${e.email?`<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>`:""}${!e.phone&&!e.email?'<span class="mute">Not added</span>':""}</td><td data-l="Place">${esc(e.place||"—")}</td><td data-l="CVs shared">${all.filter(l=>l.cvEmp===n).length}</td><td>${mgr&&lstOf("agencies").includes(n)?`<button class="ghost" data-empe="${esc(n)}">Edit</button>`:""}</td></tr>`}),q?"No employer matches":"No employers yet")
+  +`<h2 style="margin:22px 0 10px">Our staff</h2>`+cvTable(["Staff","Role","Candidates","CV collected","CV shared","Interviews"],staff.map(u=>{const x=all.filter(l=>l.assigned===u.id);return `<tr><td data-l="Staff"><b>${esc(u.name)}</b><br><span class="mute">${esc(u.phone||"")}</span></td><td data-l="Role">${esc(u.role)}</td><td data-l="Candidates">${x.length}</td><td data-l="CV collected">${x.filter(isCol).length}</td><td data-l="CV shared">${x.filter(isShr).length}</td><td data-l="Interviews">${x.filter(l=>l.iv).length}</td></tr>`}),q?"No staff matches":"No staff yet")}
+ return head+srch("ivq",IVQ.q)+b};
+
+/* ---------- one candidate ---------- */
+function cvModal(id){const l=L(id);if(!l||!l.id)return close();const r=regOf(id),e=empInfo(empOf(l)),mgr=isMgr(),iv=r&&r.iv,row=(k,v)=>`<div><span class="lxl">${k}</span><div style="overflow-wrap:anywhere">${v||'<span class="mute">—</span>'}</div></div>`;
+ modal(`<div class="wide" id="cvm"><div class="row"><h2 style="margin:0">${esc(l.name||"—")}</h2>${stPillOf(l)}<span class="sp"></span><span class="mute">${esc(l.id)}</span></div>
+ <div class="regsec"><h3>Candidate details</h3><div class="cvg">${row("Mobile",esc(l.phone))}${row("Email",esc(l.email||""))}${row("City",esc(l.city||""))}${row("Source",esc(l.source||""))}${row("Job / country",r?esc([r.job,r.country].filter(Boolean).join(" · ")):"")}${row("Handled by",withW(l))}${row("Documents",r?`${(onbOf(r).items||[]).length}/${ONB.length} received`:"")}${row("Next follow-up",l.follow?fmtDT(l.follow):"")}</div></div>
+ <div class="regsec"><h3>CV and interview</h3><div class="cvg cvsel"><div><span class="lxl">CV status</span>${fldSel(l,"cv")}</div><div><span class="lxl">Interview</span>${fldSel(l,"iv")}</div><div><span class="lxl">Agency / Employer</span>${fldSel(l,"agency")}</div>${row("Interview date",iv?`${fmtDT(iv.at)}${iv.link?`<br><a href="${esc(iv.link)}" target="_blank" rel="noopener" style="color:var(--blue)">Join link</a>`:""}`:"Not set")}</div>
+ ${mgr&&r?`<p class="mute" style="margin:10px 0 0;font-size:13px">${r.doneAt?"Set the interview date and send the link from “CV Scheduled”.":"The interview date and link can be set in “CV Scheduled” after the payment is received."}</p>`:""}</div>
+ ${empOf(l)?`<div class="regsec"><h3>Employer · ${esc(empOf(l))}</h3><div class="cvg">${row("Contact person",esc(e.contact||""))}${row("Phone",esc(e.phone||""))}${row("Email",esc(e.email||""))}${row("Place",esc(e.place||""))}</div></div>`:""}
+ <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px">${r?`<button class="pri" data-y="regopen" data-id="${esc(r.id)}">CV Scheduled: documents & payment</button>`:l.status==="Converted"?`<button class="pri" data-y="regstart" data-lead="${esc(l.id)}">Start documents & payment</button>`:""}<button class="ghost" data-y="notes" data-lead="${esc(l.id)}">📝 Notes & files</button><a class="ghost cvl" href="#history-${esc(l.id)}" data-y="closego">History</a><span class="sp"></span><button class="ghost" data-a="close">Close</button></div></div>`)}
+function empModal(n){const e=n?empInfo(n):{};modal(`<h2 style="margin:0 0 6px">${n?esc(n):"Add employer"}</h2>${n?"":'<label for="emn">Employer / company name <span class="req">*</span></label><input id="emn" maxlength="60">'}
+ <label for="emc">Contact person</label><input id="emc" maxlength="80" value="${esc(e.contact||"")}"><div class="row"><div style="flex:1;min-width:180px"><label for="emp">Phone / WhatsApp</label><input id="emp" inputmode="tel" value="${esc(e.phone||"")}" placeholder="+971 50 123 4567 or 98400 12345"></div><div style="flex:1;min-width:180px"><label for="eme">Email</label><input id="eme" type="email" maxlength="120" value="${esc(e.email||"")}"></div></div>
+ <label for="eml">Place</label><input id="eml" maxlength="120" value="${esc(e.place||"")}" placeholder="e.g. Dubai"><label for="emt">Note</label><input id="emt" maxlength="300" value="${esc(e.note||"")}">
+ <p id="emer" class="red" role="alert" style="min-height:18px;margin:8px 0 0"></p><div class="mfoot"><button class="ghost" data-a="close">Cancel</button><button class="pri" data-emps="${esc(n||"")}">Save employer</button></div>`)}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-cvt],[data-ivt],[data-cvo],[data-empe],[data-emps]");if(!b)return;const d=b.dataset;
+ if(d.cvt!==undefined){CVQ.tab=d.cvt;CVQ.q="";return render()}
+ if(d.ivt){IVQ.tab=d.ivt;IVQ.q="";return render()}
+ if(d.cvo)return cvModal(d.cvo);if(d.empe!==undefined)return empModal(d.empe);
+ const j=await api("employerSave",{from:d.emps,name:d.emps||rv("emn"),contact:rv("emc"),phone:rv("emp"),email:rv("eme"),place:rv("eml"),note:rv("emt")},{err:m=>{const x=document.getElementById("emer");if(x)x.textContent=m}});if(j)toast(j.msg)});
+let cvT=0;document.addEventListener("input",e=>{const i=e.target.id;if(i!=="cvq"&&i!=="ivq")return;(i==="cvq"?CVQ:IVQ).q=e.target.value;clearTimeout(cvT);cvT=setTimeout(()=>{const a=document.getElementById(i),p=a&&a.selectionStart;render();const n=document.getElementById(i);if(n){n.focus({preventScroll:true});try{n.setSelectionRange(p,p)}catch(x){}}},180)});
+document.addEventListener("change",e=>{if(e.target.id==="cvw"){CVQ.w=e.target.value;render()}});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.cvs{display:flex;gap:12px;margin:0 0 14px;flex-wrap:wrap}.cvsi{position:relative;flex:1 1 280px}.cvsi .ic{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mute);width:18px;height:18px}.cvsi input{width:100%;padding-left:42px;margin:0}.cvs select{flex:0 1 190px;margin:0}
+.fusec button:not(:has(span)){padding-right:14px}@media(min-width:601px){.cvt td{vertical-align:middle;font-size:13.5px;line-height:1.45;padding:10px 8px}.cvt th{padding:8px}}.cvn{color:var(--mute);width:28px}.cvt .cvsel{min-width:138px}.cvsel .agsel{min-height:38px;font-size:13.5px;border-radius:9px;padding:3px 8px}.cvt td:last-child:has(button){text-align:right}.cvt .stage{white-space:nowrap}.cvt [data-stage]{min-width:150px!important;font-size:13px}.cvem{overflow-wrap:anywhere}
+.cvg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;font-size:14px}.cvl{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border:1px solid var(--bd);border-radius:10px;text-decoration:none;color:var(--ink)}
+@media(max-width:600px){.cvt td:last-child:has(button){text-align:left}.cvt td.cvn{display:none}.cvt .cvsel{min-width:0}}
+</style>`);
 }
 </script>
 </body>
