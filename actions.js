@@ -488,7 +488,6 @@ const A = {
   },
   // "Call" on the website: send the call to the same person's phone app, which dials, records and uploads
   callRequest(ctx, d) {
-    mainOnly(ctx);
     need(!ctx.guest, "Not available", 403);
     const l = leadFor(ctx, d.lead);
     db.prepare("UPDATE callreq SET status='Replaced' WHERE u=? AND status='Pending'").run(ctx.user.id);
@@ -1172,7 +1171,7 @@ function run(type, ctx, data, sess) {
   if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
-  if (ctx.limited) need(["heartbeat", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
+  if (ctx.limited) need(["heartbeat", "callRequest", "callReqDone", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }
