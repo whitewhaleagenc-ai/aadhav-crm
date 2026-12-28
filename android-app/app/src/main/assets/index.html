@@ -14,6 +14,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;border-radius:14px;min-height:46px;padding:10px 16px;font-weight:600;background:var(--card);box-shadow:var(--sh)}
 button:active{box-shadow:var(--shi)}
 button:disabled{opacity:.45;box-shadow:none}
+body.cres{--navy:#1b1b20;--navy2:#33291a;--gold:#c8973f;--gold2:#e0ae55}
 .pri{background:var(--navy);color:#fff;box-shadow:4px 4px 10px #c9c2b1}
 .gold{background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1405;box-shadow:4px 4px 10px #cfc4a8}
 .warn{background:#fbe9e6;color:var(--red)}
@@ -97,6 +98,7 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
+<script src="brand.js"></script>
 <script>
 "use strict";
 /* Aadhav Consultancy CRM – worker app. Talks to the CRM server's /api (see API.md). */
@@ -117,6 +119,12 @@ let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recP
 /* ---------- helpers ---------- */
 const me = () => S && S.users.find(u => u.id === S.me) || {};
 const isAdmin = () => me().role === "Admin";
+/* Which app this is (Aadhav or Crescora build) and, once logged in, which company */
+const APP = window.APPBRAND || { cres: false, name: "Aadhav Consultancy" };
+const isCres = () => S ? LIM() : APP.cres;
+const logoSrc = () => isCres() ? "logo-crescora.jpg" : "logo.jpg";
+/* The admin sees every lead of the company, like on the website; in Crescora the manager too */
+const seesAll = () => isAdmin() || (LIM() && me().role === "Sales Manager");
 const U = id => (S && S.users.find(u => u.id === id)) || { name: "—" };
 const L = id => S && S.leads.find(l => l.id === id);
 const LIM = () => !!(ST && ST.brands && ST.brands[ST.co] && !ST.brands[ST.co].main);
@@ -204,13 +212,13 @@ async function signOut(msg, reason, extra) {
   cfg = { server: cfg.server, token: "", demo: false }; store.set("cfg", cfg); ST = S = null; openLead = sheet = null; loginMsg = msg || ""; render();
 }
 function loginView() {
-  return `<div class="login"><img src="logo.jpg" alt=""><h1 style="text-align:center">Aadhav Consultancy</h1><p class="mute" style="text-align:center;margin:4px 0 18px">Sales CRM – worker app</p>
+  return `<div class="login"><img src="${logoSrc()}" alt=""><h1 style="text-align:center">${esc(APP.name)}</h1><p class="mute" style="text-align:center;margin:4px 0 18px">Sales CRM app</p>
   <div class="card">${loginMsg ? `<p class="red small" style="margin:0 0 6px">${esc(loginMsg)}</p>` : ""}
   <label for="lid">Phone number or email</label><input id="lid" inputmode="email" autocapitalize="off" autocomplete="username">
   <label for="lpw">Password</label><input id="lpw" type="password" autocomplete="current-password">
   <div id="lpinw" style="display:none"><label for="lpin" id="lpinl">Company login PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
   <p class="err" id="lerr"></p><button class="pri wide" id="lgo" data-a="login">Log in</button></div>
-  <button class="ghost wide" data-a="demo">Try demo with sample data</button>
+  ${APP.cres ? "" : `<button class="ghost wide" data-a="demo">Try demo with sample data</button>`}
   <p class="mute small" style="text-align:center;margin-top:16px">Forgot your password? Ask your admin to reset it.</p></div>`;
 }
 
@@ -223,7 +231,7 @@ const onDuty = () => { const l = lastPunch(); return !!l && l.type === "checkin"
 const checkout = () => onDuty() ? null : lastPunch();
 const onBreak = () => myLog().find(e => e.type === "break" && e.open);
 const usedBreak = k => myLog().some(e => e.type === "break" && e.key === k && isToday(e.t));
-const myLeads = () => S.leads.filter(l => l.assigned === S.me);
+const myLeads = () => seesAll() ? S.leads.slice() : S.leads.filter(l => l.assigned === S.me);
 const callsToday = () => S.calls.filter(c => c.worker === S.me && isToday(c.t));
 const followUps = () => myLeads().filter(l => l.follow && !["Converted", "Not interested"].includes(l.status)).sort((a, b) => a.follow - b.follow);
 function lateMark(t) { const [h, m] = String(S.settings.late || "09:45").split(":").map(Number); const d = new Date(t); return d.getHours() * 60 + d.getMinutes() > h * 60 + m; }
@@ -234,7 +242,7 @@ function balance() { const y = String(new Date().getFullYear()), used = { casual
 
 /* ---------- views ---------- */
 function topBar(title, sub, back) {
-  return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="logo.jpg" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
+  return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="${logoSrc()}" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">⟳</button>`}</div>`;
 }
 const QSL = () => ["Converted", ...STS().filter(x => x !== "Converted")];
 function qsSel(l) {
@@ -243,7 +251,7 @@ function qsSel(l) {
 function leadRow(l, extra) {
   const n = lastNote(l);
   return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span class="ln">${chip(l.status)} ${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span>
-   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}${qsSel(l)}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
+   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}${seesAll() ? `<span class="ln">👤 ${l.assigned ? "With " + esc(U(l.assigned).name) : "Not assigned"}</span>` : ""}${qsSel(l)}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
 }
 function todayView() {
   const u = me(), ci = checkin(), on = onDuty(), lp = lastPunch(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
@@ -258,7 +266,7 @@ function todayView() {
   }
   const next = fu.slice(0, 4);
   return topBar((ST && ST.brands && ST.brands[ST.co] && ST.brands[ST.co].name) || "Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
-   <div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>
+   ${LIM() ? `<div class="stats"><div class="stat" data-a="allleads" role="button"><b>${myLeads().length}</b><span>All leads ›</span></div><div class="stat" data-a="tab" data-id="follow" role="button"><b>${fu.length}</b><span>Follow-ups ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>` : `<div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>`}
    <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
    <button class="ghost wide" style="margin:6px 0 14px" data-a="recup">⬆ Upload a call recording</button>
@@ -275,7 +283,7 @@ function leadsView() {
   const t = q.toLowerCase().trim(); let qd = t.replace(/\D/g, ""); if (qd.length > 10 && qd.startsWith("91")) qd = qd.slice(2); else if (qd.length === 11 && qd.startsWith("0")) qd = qd.slice(1);
   if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city + " " + l.id).toLowerCase().includes(t) || (qd.length >= 4 && String(l.phone).replace(/\D/g, "").includes(qd)));   // phone matches however it is spaced
   ls.sort((a, b) => b.created - a.created);
-  return topBar("My leads", myLeads().length + " assigned to you") + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
+  return topBar(seesAll() ? "Leads" : "My leads", myLeads().length + (seesAll() ? " leads in " + (((ST.brands || {})[ST.co] || {}).short || "all") : " assigned to you")) + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
    <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>
    <button class="gold wide" data-a="addlead" style="margin-bottom:12px">＋ Add lead</button>
    <div class="card" id="leadlist">${ls.length ? ls.map(l => leadRow(l)).join("") : '<div class="empty">No leads here.</div>'}</div></main>`;
@@ -286,7 +294,7 @@ function followView() {
 }
 function meView() {
   const u = me(), bal = balance(), lv = S.leaves.filter(l => l.u === S.me).slice(0, 8);
-  return topBar("Me", u.desig || "Sales Worker") + `<main>
+  return topBar("Me", u.desig || u.role || "Sales Worker") + `<main>
    <div class="card"><div class="row" style="gap:14px"><div class="av" style="width:56px;height:56px;font-size:20px;flex:none">${esc(ini(u.name))}</div><div><h2>${esc(u.name)}</h2><div class="mute small">${esc(u.emp || "")} · ${esc(u.desig || "")}</div><div class="mute small">${esc(u.phone || "")} ${u.email ? "· " + esc(u.email) : ""}</div></div></div></div>
    ${LIM() ? "" : `<div class="card"><div class="between"><h2>Leave</h2><span class="mute small">${bal.casual} casual · ${bal.sick} sick left</span></div>
     <label for="lvt">Type</label><select id="lvt">${LEAVE_TYPES.map(t => `<option>${t}</option>`).join("")}</select>
@@ -361,7 +369,7 @@ function tabsBar() {
   return `<nav class="tabs">${T.map(([k, n, i, c]) => `<button class="${tab === k ? "on" : ""}" data-a="tab" data-id="${k}">${i}${n}${c ? `<span class="dot">${c > 99 ? "99+" : c}</span>` : ""}</button>`).join("")}</nav>`;
 }
 function render() {
-  const app = $("app");
+  const app = $("app"); document.body.classList.toggle("cres", isCres());
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = window.scrollY;
   app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
@@ -468,10 +476,11 @@ document.addEventListener("click", async e => {
   switch (a) {
     case "login": return doLogin();
     case "demo": return startDemo();
-    case "tab": tab = id; openLead = null; window.scrollTo(0, 0); return render();
-    case "newleads": tab = "leads"; filter = "New"; window.scrollTo(0, 0); return render();
+    case "tab": tab = id; openLead = null; if (id === "leads") { filter = "All"; q = ""; } window.scrollTo(0, 0); return render();
+    case "allleads": tab = "leads"; filter = "All"; q = ""; openLead = null; window.scrollTo(0, 0); return render();
+    case "newleads": tab = "leads"; filter = "New"; q = ""; window.scrollTo(0, 0); return render();
     case "callsheet": sheet = { type: "calls" }; return render();
-    case "filter": filter = id; return render();
+    case "filter": filter = id; if (id === "All") q = ""; return render();   // "All" really shows all: an old search is cleared
     case "refresh": await load(); return toast("Updated");
     case "open": openLead = id; if (sheet && sheet.type === "calls") sheet = null; window.scrollTo(0, 0); return render();
     case "back": return goBack();
@@ -485,7 +494,7 @@ document.addEventListener("click", async e => {
     case "reqcall": { clearInterval(reqTimer); const q = sheet && sheet.req; sheet = null; if (q) callLead(q.lead); return; }
     case "reqcancel": clearInterval(reqTimer); sheet = null; return render();
     case "recup": sheet = { type: "recup" }; return render();
-    case "attachto": { const rec = sheet.rec; sheet = null; render(); return uploadRec(id, rec); }
+    case "attachto": { const rec = sheet.rec; sheet = null; render(); return LIM() ? uploadLeadRec(id, rec, Date.now()) : uploadRec(id, rec); }
     case "pendsave": if (pend) { openLead = null; sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } return;
     case "pendskip": pend = null; store.set("pend", null); return render();
     case "closesheet": if (sheet && sheet.type === "call") { pend = null; store.set("pend", null); } sheet = null; return render();
@@ -514,7 +523,7 @@ document.addEventListener("click", async e => {
 function confirmTwice(el, msg) { if (el.dataset.sure) return true; el.dataset.sure = "1"; const h = el.innerHTML; el.innerHTML = (el.querySelector(".knob") ? '<span class="knob"></span>' : "") + esc(msg); setTimeout(() => { if (el.isConnected) { el.innerHTML = h; delete el.dataset.sure; } }, 3000); return false; }
 document.addEventListener("change", e => {
   if (e.target.id === "rs") syncFollow();
-  if (e.target.dataset && e.target.dataset.multirec && e.target.files.length) { multiRec(e.target.dataset.multirec, [...e.target.files].slice(0, 10)); return; }
+  if (e.target.dataset && e.target.dataset.multirec && e.target.files.length) { const fs = [...e.target.files].slice(0, 10), ld = e.target.dataset.multirec; if (sheet && sheet.type === "recup") { sheet = null; render(); } multiRec(ld, fs); return; }
   if (e.target.dataset && e.target.dataset.qs) { const id = e.target.dataset.qs, st = e.target.value; e.target.value = ""; if (!st) return;
     if (st === "Converted") { if (!confirm("Mark " + (L(id) || {}).name + " as Converted?")) return; act("leadUpdate", { lead: id, status: "Converted", note: "Converted" }); return; }
     sheet = { type: "update", lead: id, status: st }; render(); return; }
@@ -609,7 +618,14 @@ function addLeadSheet() {
    <label for="alnt">Note</label><textarea id="alnt" rows="2"></textarea>
    <p class="err" id="alerr"></p><div class="row"><button class="pri" data-a="savelead" style="flex:2">Add lead</button><button class="ghost" data-a="closesheet">Cancel</button></div></div></div>`;
 }
+/* Crescora keeps recordings on the lead itself, so pick the lead (latest worked on first) */
+const lastTouchT = l => Math.max(l.created || 0, ...(l.notes || []).map(n => n.t || 0));
+const recentLeads = n => myLeads().sort((a, b) => lastTouchT(b) - lastTouchT(a)).slice(0, n);
 function recupSheet() {
+  if (LIM()) { const ls = recentLeads(40);
+    return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Upload a call recording</h2><p class="mute small" style="margin:2px 0 10px">Pick the lead, then choose the recording file (mp3, m4a, amr, wav…).</p>
+   ${ls.length ? ls.map(l => `<div class="note between" data-a="noop"><span><b>${esc(l.name)}</b><br><small>${esc(l.phone)} · ${esc(l.status)}</small></span><label class="small gold" data-a="noop" style="margin:0;padding:8px 12px;border-radius:12px;flex:none;cursor:pointer;font-weight:700">Choose file<input type="file" multiple data-a="noop" data-multirec="${esc(l.id)}" accept="audio/*,.m4a,.amr,.mp3,.aac,.wav,.3gp,.ogg,.opus" style="display:none"></label></div>`).join("") : '<div class="empty">No leads yet.</div>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`; }
   const since = Date.now() - 7 * 864e5;
   const cs = (S.calls || []).filter(c => c.worker === S.me && !c.rec && c.t >= since).sort((a, b) => b.t - a.t).slice(0, 20);
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Upload a call recording</h2><p class="mute small" style="margin:2px 0 10px">Pick the call, then choose its recording file (mp3, m4a, amr, wav…).</p>
@@ -619,6 +635,9 @@ function recupSheet() {
 /* ---------- A recording shared to the app (e.g. from Google Phone → Share → Aadhav CRM) ---------- */
 function attachSheet() {
   const cs = sheet.calls;
+  if (LIM()) return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Attach this recording</h2><p class="mute small" style="margin:2px 0 10px">${esc(sheet.rec.name)} · pick the lead</p>
+   ${recentLeads(40).map(l => `<div class="note between" data-a="attachto" data-id="${esc(l.id)}" role="button"><span><b>${esc(l.name)}</b><br><small>${esc(l.phone)} · ${esc(l.status)}</small></span><span class="small gold" style="padding:8px 12px;border-radius:12px">Attach</span></div>`).join("") || '<div class="empty">No leads yet.</div>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Cancel</button></div></div>`;
   return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Attach this recording</h2><p class="mute small" style="margin:2px 0 10px">${esc(sheet.rec.name)} · ${(sheet.rec.size / 1048576).toFixed(1)} MB</p>
    ${cs.length ? cs.map(c => `<div class="note between" data-a="attachto" data-id="${esc(c.id)}" role="button"><span><b>${esc((L(c.lead) || { name: "—" }).name)}</b><br><small>${dmy(c.t)} ${hm(c.t)} · ${dur(c.dur)} · ${esc(c.status)}</small></span><span class="small gold">Attach ›</span></div>`).join("") : '<p class="mute">No calls without a recording in the last 2 days.</p>'}
    <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Cancel</button></div></div>`;

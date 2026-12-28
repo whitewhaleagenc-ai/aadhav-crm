@@ -1189,11 +1189,11 @@ document.addEventListener("change",e=>{const t=e.target;
 const onAndroid=/Android/i.test(navigator.userAgent);
 let callBypass=false;
 async function webCall(id){const l=L(id);if(!l)return;
- if(onAndroid){location.href=`intent://call?lead=${encodeURIComponent(id)}#Intent;scheme=aadhavcrm;package=com.whitewhale.aadhavcrm;S.browser_fallback_url=${encodeURIComponent("tel:"+String(l.phone).replace(/[^\d+]/g,""))};end`;return}
+ if(onAndroid){location.href=`intent://call?lead=${encodeURIComponent(id)}#Intent;scheme=aadhavcrm;${LIM()?"":"package=com.whitewhale.aadhavcrm;"}S.browser_fallback_url=${encodeURIComponent("tel:"+String(l.phone).replace(/[^\d+]/g,""))};end`;return}
  const r=await api("callRequest",{lead:id},{silent:true,noRender:true});if(!r)return;const me=U(S.me);
  modal(`<h2>📱 Calling on your phone</h2><p style="margin:4px 0"><b>${esc(l.name)}</b> · ${esc(l.phone)}</p>
- <p class="mute" style="margin:8px 0 0">The Aadhav CRM app on your phone will start this call in a few seconds. It records the call and uploads it here when you save.</p>
- <ol class="callsteps"><li>Open the <b>Aadhav CRM app</b> on your phone (logged in as <b>${esc(me.name)}</b>).</li><li>Keep the app open – the call starts by itself.</li><li>After the call, choose the result and write the note in the app.</li></ol>
+ <p class="mute" style="margin:8px 0 0">The ${LIM()?"Crescora":"Aadhav"} CRM app on your phone will start this call in a few seconds. It records the call and uploads it here when you save.</p>
+ <ol class="callsteps"><li>Open the <b>${LIM()?"Crescora":"Aadhav"} CRM app</b> on your phone (logged in as <b>${esc(me.name)}</b>).</li><li>Keep the app open – the call starts by itself.</li><li>After the call, choose the result and write the note in the app.</li></ol>
  <p class="mute" style="font-size:12.5px;margin-top:8px">The request expires after 3 minutes.</p>
  <p id="crst" role="status" aria-live="polite" style="margin:10px 0 0;font-weight:600">⏳ Waiting for your phone…</p><div id="crhelp"></div>
  <div class="row" style="margin-top:12px"><button class="ghost" data-a="close">Close</button>${me.role==="Sales Worker"&&!LIM()?`<button class="ghost" data-x="callnoapp" data-id="${esc(id)}">Call without the app (no recording)</button>`:""}</div>`);
@@ -1208,7 +1208,7 @@ function watchCallReq(rid,me){clearInterval(crTimer);if(!rid)return;const t0=Dat
   if(j.status==="Replaced"){clearInterval(crTimer);st.textContent="A newer call request replaced this one.";return}
   if(j.status==="Expired"||Date.now()-t0>180000){clearInterval(crTimer);st.textContent="⌛ Not picked up – the request expired. Press Call again once the app is open.";st.style.color="var(--red,#b91c1c)";return}
   if(Date.now()-t0>12000){const h=document.getElementById("crhelp");if(h&&!h.innerHTML)h.innerHTML=`<div class="callhelp" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(185,28,28,.07);font-size:13.5px"><b>Your phone hasn't picked it up yet. Check:</b><ul style="margin:6px 0 0;padding-left:18px">
-   <li>The <b>Aadhav CRM app is open on the phone screen</b> (not in the background, screen on).</li>
+   <li>The <b>${LIM()?"Crescora":"Aadhav"} CRM app is open on the phone screen</b> (not in the background, screen on).</li>
    <li>The app is logged in as <b>${esc(me.name)}</b> – the same login as this website.</li>
    <li>If the app shows <b>"Call … isn't saved yet"</b>, tap <b>Save it</b> or <b>Skip</b> (older app versions wait silently – update to the latest app).</li>
    <li>The phone has internet.</li></ul></div>`}},2500)}

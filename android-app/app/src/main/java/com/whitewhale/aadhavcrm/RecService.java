@@ -178,7 +178,7 @@ public class RecService extends Service {
             b = new Notification.Builder(this);
         }
         Notification n = b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Aadhav CRM").setContentText(text).setOngoing(true).build();
+                .setContentTitle(getString(R.string.app_name)).setContentText(text).setOngoing(true).build();
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(7, n);
