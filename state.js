@@ -94,6 +94,8 @@ function dataFor(coId, ctx, opts = {}) {
   const calls = db.prepare(`SELECT * FROM calls WHERE co=? AND t>=? ${workerOnly ? "AND worker=?" : ""} ORDER BY t`)
     .all(...[coId, since, workerOnly].filter(x => x !== null))
     .map(x => ({ id: x.id, lead: x.lead, worker: x.worker, t: x.t, dur: x.dur, status: x.status, rec: !!x.rec }));
+  // Every call ever saved, per person (the list above holds only the last 70 days)
+  const callTotals = Object.fromEntries(db.prepare(`SELECT worker, COUNT(*) n FROM calls WHERE co=? ${workerOnly ? "AND worker=?" : ""} GROUP BY worker`).all(...[coId, workerOnly].filter(Boolean)).map(x => [x.worker, x.n]));
   const log = db.prepare(`SELECT * FROM events WHERE co=? AND t>=? ${workerOnly ? "AND u=?" : ""} ORDER BY t`)
     .all(...[coId, since, workerOnly].filter(x => x !== null))
     .map(e => ({ u: e.u, type: e.type, t: e.t, end: e.end_t || undefined, key: e.key || undefined, reason: e.reason || undefined, open: !!e.open }));
@@ -105,7 +107,7 @@ function dataFor(coId, ctx, opts = {}) {
   const m = J(c.meta, {});
   const meta = { connected: !!m.connected, page: m.page || "", ig: m.ig || "", ad: m.ad || "", pageId: m.pageId || "", since: m.since || "", last: m.last || null, hasToken: !!m.token };
   return {
-    users, leads: leadRows(coId, workerOnly), calls, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
+    users, leads: leadRows(coId, workerOnly), calls, callTotals, log, leaves, holidays, campaigns, meta, pwreqs: pwReqs(coId, ctx),
     logouts: opts.workerId ? [] : logoutsFor(coId, ctx),
     punches: opts.workerId ? [] : punchesFor(coId, ctx),
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
@@ -147,7 +149,7 @@ function buildState(sess) {
 
   const S = dataFor(co.id, ctx, { workerId: role === "Sales Worker" ? user.id : null });
   // Leads are private to each company: the main admin visiting a connected company sees its team, not its leads
-  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.quotes = []; S.finds = []; S.regs = []; S.meetings = []; S.files = []; S.projects = []; S.trash = []; S.private = true; }
+  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.callTotals = {}; S.quotes = []; S.finds = []; S.regs = []; S.meetings = []; S.files = []; S.projects = []; S.trash = []; S.private = true; }
   if (role === "Sales Worker") {
     // workers see their team mates' names for history, but nothing else about them
     S.users = db.prepare("SELECT * FROM users WHERE co=? AND active=1").all(co.id).map(publicUser);

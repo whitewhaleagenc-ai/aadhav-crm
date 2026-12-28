@@ -94,6 +94,8 @@ body.offduty .attcard{border:1.5px dashed #9aa0b5}
 .qa{font-size:13.5px;margin:6px 0}.qa b{display:block;color:var(--mute);font-weight:600;font-size:12.5px}
 #plr{position:fixed;left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}#plr[hidden]{display:none}#plr audio{width:100%;height:40px;margin-top:8px;display:block}#plr b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#plr .between>div{min-width:0}
 .play{flex:none;min-height:38px;padding:4px 14px;font-size:13.5px;border-radius:10px}
+.called{display:inline-block;font-size:12px;font-weight:600;color:#12793f;background:#dff3e6;border-radius:20px;padding:2px 9px;margin-top:6px}.lead.last,.cl.last{box-shadow:inset 3px 0 0 var(--gold);padding-left:11px}
+.cres .called{color:#6ee7a8;background:#143a28}
 /* ---------- Crescora: the same look as the Crescora website (dark, gold, thin borders) ---------- */
 @font-face{font-family:Inter;src:url(fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Poppins;src:url(fonts/poppins.woff2) format("woff2");font-weight:700;font-display:swap}
@@ -114,7 +116,7 @@ body.cres{--navy:#eceef3;--navy2:#d2a04a;--gold:#d2a04a;--gold2:#d2a04a;--bg:#15
 .cres .av{background:rgba(210,160,74,.15);color:#d2a04a}.cres .toast{background:#d2a04a;color:#17130a;font-weight:600;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .cres .sheet{background:rgba(0,0,0,.62)}.cres .sheet>div{background:#1e1f24;border-top:1px solid var(--line);border-radius:18px 18px 0 0}.cres .rec{background:#1c1d22;border:1px solid var(--line)}
 .cres .chip{background:#33353c;color:#d5d9e2;font-weight:600}.cres .c-New{background:#1d2f4d;color:#93c5fd}.cres .c-Interested{background:#3a3019;color:#d2a04a}.cres .c-Follow-up{background:#2e2545;color:#c4a8ff}.cres .c-Call-back{background:#41321c;color:#f0a647}.cres .c-Discussion-scheduled,.cres .c-Discussion-done{background:#12324a;color:#7dd3fc}.cres .c-Converted{background:#143a28;color:#6ee7a8}.cres .c-Not-interested,.cres .c-Drop,.cres .c-Junk{background:#452329;color:#ff9d9d}.cres .c-Busy{background:#43291c;color:#fdba74}
-.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
+.cres .sw{background:#1c1d22;border:1px solid var(--line);border-radius:30px;color:var(--ink);font-weight:600}.cres .sw .knob{background:#4a4d57}.cres .sw.on .knob{background:#16a34a}.cres .sw.on{border-color:#16a34a}.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
 .cl{padding:15px 0;border-bottom:1px solid #34363d}.cl:first-child{padding-top:2px}.cl:last-child{border:0;padding-bottom:2px}
 .cl .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}.cl .hd b{font-size:15.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.cl .hd .chip{flex:none;margin-top:1px;white-space:normal;text-align:center;max-width:42%}
 .cl .ml{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--mute);margin-top:5px;min-width:0}.cl .ml svg{width:15px;height:15px;flex:none;margin-top:3px;opacity:.85}.cl .ml>span{min-width:0;overflow-wrap:anywhere}.cl .ml.ph>span{color:var(--ink);font-size:14.5px}.cl .ml.nt>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d5d9e2}
@@ -142,6 +144,39 @@ let cfg = store.get("cfg", { server: "", token: "", demo: false });
 let ST = null;              // full /api/state answer
 let S = null;               // ST.S
 let tab = "today", openLead = null, sheet = null, filter = "All", q = "", loginMsg = "";
+/* ---------- your place: Back goes one step at a time, and each list opens where you left it ---------- */
+let hist = [], tabPos = {}, lastLead = null, goY = null;
+const NOTYET = "Not called today";
+const spot = () => ({ tab, filter, q, y: window.scrollY });
+function goTab(t, f) {   // f = a list filter to open with
+  if (t === "today") { hist = []; tabPos[tab] = spot(); }
+  else if (t !== tab || f) { hist.push(spot()); if (hist.length > 30) hist.shift(); tabPos[tab] = spot(); }
+  const old = !f && t !== tab && tabPos[t];
+  openLead = null; tab = t; q = ""; filter = f || (old && t === "leads" ? old.filter : "All"); goY = old && !old.q ? old.y : 0; render();
+}
+function savePlace() { if (S && !cfg.demo) store.set("place", { me: S.me, day: today0(), tab, filter, q, y: window.scrollY, openLead, lastLead, hist, tabPos }); }
+let place0 = null;   // read once at start, before the first screen is drawn over it
+function restorePlace() {   // the phone may close the app during a call: come back to the same lead, not to the start
+  const p = place0; if (!p || !S || p.me !== S.me || p.day !== today0()) return;
+  tab = p.tab || "today"; filter = p.filter || "All"; q = p.q || ""; hist = p.hist || []; tabPos = p.tabPos || {}; lastLead = p.lastLead; openLead = p.openLead && L(p.openLead) ? p.openLead : null; goY = p.y || 0; render();
+}
+/* Calls placed today: the admin counts the whole company, everyone else their own */
+const callsNow = () => S.calls.filter(c => isToday(c.t) && (seesAll() || c.worker === S.me));
+const callsTotal = () => Object.entries(S.callTotals || {}).reduce((a, [u, n]) => a + (seesAll() || u === S.me ? n : 0), 0);
+/* Everyone who checks in, with today's status (admin and manager) */
+function teamList() {
+  return S.users.filter(u => u.role !== "Admin").map(u => { const ev = S.log.filter(e => e.u === u.id && (e.type === "checkin" || e.type === "checkout") && isToday(e.t)).sort((a, b) => a.t - b.t), last = ev[ev.length - 1], first = ev.find(e => e.type === "checkin");
+    return { id: u.id, name: u.name, role: u.role, on: !!last && last.type === "checkin", last, first, today: S.calls.filter(c => c.worker === u.id && isToday(c.t)).length, total: (S.callTotals || {})[u.id] || 0 }; });
+}
+function teamSheet() {
+  const ls = teamList();
+  return `<div class="sheet" data-a="closesheet"><div><div class="handle"></div><h2>Team today</h2><p class="mute small" style="margin:2px 0 8px">${ls.filter(u => u.on).length} of ${ls.length} checked in</p>
+   ${ls.map(u => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc(u.name)}</b><small style="margin:2px 0 0">${u.first ? `In ${hm(u.first.t)}${u.on ? "" : ` · Out ${hm(u.last.t)}`} · ` : ""}${u.today} calls today · ${u.total} in total</small></span><span class="small ${u.on ? "green" : "mute"}" style="flex:none;font-weight:700">${u.on ? "● Checked in" : u.first ? "Checked out" : "Not checked in"}</span></div>`).join("") || '<div class="empty">No team members yet.</div>'}
+   <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
+}
+const calledAt = id => S.calls.reduce((m, c) => c.lead === id && isToday(c.t) && c.t > m ? c.t : m, 0);
+const calledTag = l => { const t = calledAt(l.id); return t ? `<span class="called">✓ Called today, ${hm(t)}</span>` : ""; };
+const toCall = l => !CLOSED.includes(l.status) && !calledAt(l.id);
 let lastTouch = Date.now(), visible = true, pend = store.get("pend", null), recPick = null, recMore = [], busy = false;
 
 /* ---------- helpers ---------- */
@@ -232,7 +267,7 @@ async function doLogin() {
     if (!r.ok || !j.token) throw new Error(j.error || "Login failed");
     const st = j.state, u = st && st.S.users.find(x => x.id === st.S.me);
     if (!u) throw new Error("Login failed");
-    cfg = { server: b, token: j.token, demo: false }; store.set("cfg", cfg); applyState(st); loginMsg = ""; tab = "today";
+    cfg = { server: b, token: j.token, demo: false }; store.set("cfg", cfg); applyState(st); loginMsg = ""; tab = "today"; hist = []; tabPos = {}; lastLead = null; filter = "All"; q = ""; goY = 0;
     if (NATIVE) { store.set("permLater", false); permSheet(); }
     render(); toast("Welcome, " + u.name.split(" ")[0]);
     if (deepLead) { const d = deepLead; deepLead = null; callLead(d); }
@@ -275,7 +310,7 @@ function balance() { const y = String(new Date().getFullYear()), used = { casual
 
 /* ---------- views ---------- */
 function topBar(title, sub, back) {
-  return `<div class="top">${back ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="${logoSrc()}" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">${isCres() ? ICON.ref : "⟳"}</button>`}</div>`;
+  const step = !back && tab !== "today"; return `<div class="top">${back || step ? `<button data-a="back" aria-label="Back">${ICON.back}</button>` : `<img src="${logoSrc()}" alt="">`}<div class="t"><b>${esc(title)}</b><span>${esc(sub || "")}</span></div>${back ? "" : `<button data-a="refresh" aria-label="Refresh">${isCres() ? ICON.ref : "⟳"}</button>`}</div>`;
 }
 const QSL = () => ["Converted", ...STS().filter(x => x !== "Converted")];
 function qsSel(l) {
@@ -284,16 +319,16 @@ function qsSel(l) {
 /* Crescora lead: laid out like the website line – name, status, details, then Call and Convert */
 function cresRow(l, extra) {
   const n = lastNote(l), ml = (i, h, c) => `<div class="ml ${c || ""}">${ICON[i]}<span>${h}</span></div>`;
-  return `<div class="cl" data-a="open" data-id="${esc(l.id)}"><div class="hd"><b>${esc(l.name)}</b>${chip(l.status)}</div>
+  return `<div class="cl${l.id === lastLead ? " last" : ""}" data-a="open" data-id="${esc(l.id)}"><div class="hd"><b>${esc(l.name)}</b>${chip(l.status)}</div>
    <div class="ml"><span>${[l.city, l.id, l.source].filter(x => x && x !== "—").map(esc).join(" · ")}</span></div>
-   ${ml("phone", esc(l.phone), "ph")}${l.email ? ml("mail", esc(l.email)) : ""}${extra ? ml("follow", extra + (l.follow < Date.now() ? ' <span class="red">· overdue</span>' : "")) : ""}${n ? ml("note", esc(n), "nt") : ""}${seesAll() ? ml("me", l.assigned ? "With " + esc(U(l.assigned).name) : "Not assigned") : ""}
+   ${ml("phone", esc(l.phone), "ph")}${l.email ? ml("mail", esc(l.email)) : ""}${extra ? ml("follow", extra + (l.follow < Date.now() ? ' <span class="red">· overdue</span>' : "")) : ""}${n ? ml("note", esc(n), "nt") : ""}${seesAll() ? ml("me", l.assigned ? "With " + esc(U(l.assigned).name) : "Not assigned") : ""}${calledTag(l)}
    <div class="ac"><button class="gold" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call} Call</button>${qsSel(l)}</div></div>`;
 }
 function leadRow(l, extra) {
   if (isCres()) return cresRow(l, extra);
   const n = lastNote(l);
-  return `<div class="lead" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span class="ln">${chip(l.status)} ${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span>
-   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}${seesAll() ? `<span class="ln">👤 ${l.assigned ? "With " + esc(U(l.assigned).name) : "Not assigned"}</span>` : ""}${qsSel(l)}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
+  return `<div class="lead${l.id === lastLead ? " last" : ""}" data-a="open" data-id="${esc(l.id)}"><div class="av">${esc(ini(l.name))}</div><div class="x"><b>${esc(l.name)}</b><span class="ln">${chip(l.status)} ${esc(l.city)} · ${esc(l.source)}${extra ? " · " + extra : ""}</span>
+   <span class="ln">📞 ${esc(l.phone)}</span>${l.email ? `<span class="ln">✉️ ${esc(l.email)}</span>` : ""}${n ? `<span class="ln nt">📝 ${esc(n.length > 60 ? n.slice(0, 60) + "…" : n)}</span>` : ""}${seesAll() ? `<span class="ln">👤 ${l.assigned ? "With " + esc(U(l.assigned).name) : "Not assigned"}</span>` : ""}${calledTag(l)}${qsSel(l)}</div><button class="gold callbtn" data-a="call" data-id="${esc(l.id)}" aria-label="Call ${esc(l.name)}">${ICON.call}</button></div>`;
 }
 function todayView() {
   const u = me(), ci = checkin(), on = onDuty(), lp = lastPunch(), br = onBreak(), calls = callsToday(), tgt = +S.settings.target || 60;
@@ -306,9 +341,12 @@ function todayView() {
     else att = `<div class="card attcard"><div><h2>${br ? "On a break" : "On duty"}</h2><div class="mute small">${punchesToday().length > 1 ? `On since ${hm(lp.t)} · first check-in ${hm(ci.t)}` : `Checked in at ${hm(ci.t)}`}${lateMark(ci.t) ? ' · <b class="red">Late</b>' : ""}</div></div><button class="sw on" role="switch" aria-checked="true" data-a="checkout"><span class="knob"></span>ON · Checked in</button>
       ${br ? breakBox(br) : `<div class="secttl" style="margin-top:14px">Breaks</div><div class="brk">${S.settings.breaks.map(b => `<button data-a="break" data-id="${esc(b.key)}" ${usedBreak(b.key) ? "disabled" : ""}>${esc(b.name)}<small>${usedBreak(b.key) ? "Used" : b.min + " min"}</small></button>`).join("")}</div>`}</div>`;
   }
+  /* Crescora: check in and out like Aadhav; calls are never blocked by it */
+  if (LIM() && !isAdmin()) att = `<div class="card attcard"><h2>${on ? "Checked in" : ci ? "Checked out" : "Not checked in yet"}</h2><div class="mute small">${on ? `On since ${hm(lp.t)}${punchesToday().length > 1 ? ` · first check-in ${hm(ci.t)}` : ""}` : ci ? `Out since ${hm(lp.t)} · first check-in ${hm(ci.t)}` : "Tap the switch when you start work."}</div><button class="sw${on ? " on" : ""}" role="switch" aria-checked="${on}" data-a="${on ? "checkout" : "checkin"}"><span class="knob"></span>${on ? "ON · Checked in" : ci ? "OFF · Tap to check in again" : "OFF · Tap to check in"}</button></div>`;
+  const team = teamList(), tile = (a, i, n, t) => `<div class="stat" data-a="${a}"${i ? ` data-id="${i}"` : ""} role="button"><b>${n}</b><span>${t} ›</span></div>`;
   const next = fu.slice(0, 4);
   return topBar((ST && ST.brands && ST.brands[ST.co] && ST.brands[ST.co].name) || "Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
-   ${LIM() ? `<div class="stats"><div class="stat" data-a="allleads" role="button"><b>${myLeads().length}</b><span>All leads ›</span></div><div class="stat" data-a="tab" data-id="follow" role="button"><b>${fu.length}</b><span>Follow-ups ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>` : `<div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>`}
+   ${LIM() ? `<div class="stats">${tile("recs", "today", callsNow().length, "Calls today")}${tile("recs", "all", callsTotal(), "Total calls")}${seesAll() ? tile("team", "", `${team.filter(u => u.on).length}/${team.length}`, "Checked in") : tile("recs", "today", dur(talk), "Talk time")}${tile("allleads", "", myLeads().length, "All leads")}${tile("tab", "follow", fu.length, "Follow-ups")}${tile("newleads", "", nw, "New leads")}</div>` : `<div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>`}
    <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
    ${LIM() ? `<button class="ghost wide" style="margin:6px 0 10px" data-a="recs"><span style="display:inline-flex;gap:8px;align-items:center"><span style="width:18px;height:18px;display:inline-flex">${ICON.phone}</span> Calls &amp; recordings</span></button>` : ""}<button class="ghost wide" style="margin:${LIM() ? "0 0 14px" : "6px 0 14px"}" data-a="recup">${isCres() ? `<span style="display:inline-flex;gap:8px;align-items:center">${ICON.up} Upload a call recording</span>` : "⬆ Upload a call recording"}</button>
@@ -319,14 +357,14 @@ function breakBox(br) {
   return `<div style="margin-top:12px;text-align:center"><div class="mute small">${esc(b.name)} · ${b.min} min</div><div class="timer" id="btimer">${left >= 0 ? dur(left / 1000) : "-" + dur(-left / 1000)}</div>${left < 0 ? '<p class="red small" style="margin:-6px 0 10px">Break time is over</p>' : ""}<button class="pri wide" data-a="breakend">End break</button></div>`;
 }
 function leadsView() {
-  const F = ["All", "New", ...STS().filter(x => x !== "New" && (x === filter || myLeads().some(l => l.status === x)))];   // the statuses in use, from the same list as the website
+  const F = ["All", NOTYET, "New", ...STS().filter(x => x !== "New" && (x === filter || myLeads().some(l => l.status === x)))];   // the statuses in use, from the same list as the website
   if (!F.includes("Converted")) F.push("Converted"); if (!F.includes(filter)) filter = "All";
-  let ls = myLeads(); if (filter !== "All") ls = ls.filter(l => l.status === filter);
+  let ls = myLeads(); if (filter === NOTYET) ls = ls.filter(toCall); else if (filter !== "All") ls = ls.filter(l => l.status === filter);
   const t = q.toLowerCase().trim(); let qd = t.replace(/\D/g, ""); if (qd.length > 10 && qd.startsWith("91")) qd = qd.slice(2); else if (qd.length === 11 && qd.startsWith("0")) qd = qd.slice(1);
   if (t) ls = ls.filter(l => (l.name + " " + l.phone + " " + l.city + " " + l.id).toLowerCase().includes(t) || (qd.length >= 4 && String(l.phone).replace(/\D/g, "").includes(qd)));   // phone matches however it is spaced
   ls.sort((a, b) => b.created - a.created);
   return topBar(seesAll() ? "Leads" : "My leads", myLeads().length + (seesAll() ? " leads in " + (((ST.brands || {})[ST.co] || {}).short || "all") : " assigned to you")) + `<main><input id="q" type="search" placeholder="Search name, phone or city" value="${esc(q)}" style="margin-bottom:12px">
-   <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>
+   <div class="chips">${F.map(f => `<button class="${filter === f ? "on" : ""}" data-a="filter" data-id="${esc(f)}">${esc(f)} <span class="mute" style="font-weight:500">${f === "All" ? myLeads().length : f === NOTYET ? myLeads().filter(toCall).length : myLeads().filter(l => l.status === f).length}</span></button>`).join("")}</div>
    <button class="gold wide" data-a="addlead" style="margin-bottom:12px">＋ Add lead</button>
    <div class="card" id="leadlist">${ls.length ? ls.map(l => leadRow(l)).join("") : '<div class="empty">No leads here.</div>'}</div></main>`;
 }
@@ -438,10 +476,11 @@ function tabsBar() {
 function render() {
   const app = $("app"); document.body.classList.toggle("cres", isCres()); { const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = isCres() ? "#25262b" : "#0f2350"; }
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
-  const y = window.scrollY;
-  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "perms" ? permsView() : sheet.type === "recs" ? callsSheet() : sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
+  const y = goY !== null ? goY : window.scrollY, dt = document.querySelector(".detail"), sh = document.querySelector(".sheet>div"), dk = dt && dt.dataset.lead === openLead ? dt.scrollTop : 0, sk = sh && sheet && sh.dataset.t === sheet.type ? sh.scrollTop : 0; goY = null;
+  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "perms" ? permsView() : sheet.type === "recs" ? callsSheet() : sheet.type === "team" ? teamSheet() : sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
   if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
-  if (!openLead && !sheet) window.scrollTo(0, y);
+  { const d = document.querySelector(".detail"), h = document.querySelector(".sheet>div"); if (d) { d.dataset.lead = openLead; d.scrollTop = dk; } if (h && sheet) { h.dataset.t = sheet.type; h.scrollTop = sk; } }
+  window.scrollTo(0, y); savePlace();
   dutyFx();
 }
 /* Glow when checked in, dim when checked out (with a short animation on each switch) */
@@ -473,10 +512,13 @@ async function playRec(id) {
 }
 function stopPlay() { const p = $("plr"); if (p) { const a = p.querySelector("audio"); if (a) a.pause(); p.innerHTML = ""; p.hidden = true; } }
 function callsSheet() {
-  const all = S.calls.filter(c => seesAll() || c.worker === S.me).sort((a, b) => b.t - a.t), only = sheet.only, cs = (only ? all.filter(c => c.rec) : all).slice(0, 100);
+  const all = S.calls.filter(c => seesAll() || c.worker === S.me).sort((a, b) => b.t - a.t), td = all.filter(c => isToday(c.t)), f = sheet.f || "all", only = f === "rec", cs = (only ? all.filter(c => c.rec) : f === "today" ? td : all).slice(0, 200);
+  const by = {}; td.forEach(c => { by[c.worker] = (by[c.worker] || 0) + 1; });
+  const cb = (k, t, n) => `<button class="${f === k ? "on" : ""}" data-a="recf" data-id="${k}">${t} <span class="mute" style="font-weight:500">${n}</span></button>`;
   return `<div class="sheet" data-a="closesheet"><div style="min-height:60vh;padding-bottom:140px"><div class="handle"></div><h2>Calls &amp; recordings</h2>
-   <div class="chips" style="margin-top:10px"><button class="${only ? "" : "on"}" data-a="recall">All calls <span class="mute" style="font-weight:500">${all.length}</span></button><button class="${only ? "on" : ""}" data-a="reconly">With recording <span class="mute" style="font-weight:500">${all.filter(c => c.rec).length}</span></button></div>
-   ${cs.length ? cs.map(c => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc((L(c.lead) || { name: "Deleted lead" }).name)}</b><small style="margin:2px 0 0">${dmy(c.t)}, ${hm(c.t)}${c.dur ? " · " + dur(c.dur) : ""} · ${esc(c.status)}${seesAll() ? " · " + esc(U(c.worker).name) : ""}</small></span>${recTag(c)}</div>`).join("") : `<div class="empty">${only ? "No recordings yet." : "No calls yet."}</div>`}
+   <div class="chips" style="margin-top:10px">${cb("today", "Today", td.length)}${cb("all", "All calls", all.length)}${cb("rec", "With recording", all.filter(c => c.rec).length)}</div>
+   ${f === "today" && td.length ? `<p class="mute small" style="margin:0 0 6px">Talk time ${dur(td.reduce((a, c) => a + (c.dur || 0), 0))}${seesAll() ? " · " + Object.keys(by).sort((a, b) => by[b] - by[a]).map(k => `${esc(U(k).name)} <b>${by[k]}</b>`).join(" · ") : ""}</p>` : ""}
+   ${cs.length ? cs.map(c => `<div class="note between" data-a="noop"><span style="min-width:0"><b>${esc((L(c.lead) || { name: "Deleted lead" }).name)}</b><small style="margin:2px 0 0">${dmy(c.t)}, ${hm(c.t)}${c.dur ? " · " + dur(c.dur) : ""} · ${esc(c.status)}${seesAll() ? " · " + esc(U(c.worker).name) : ""}</small></span>${recTag(c)}</div>`).join("") : `<div class="empty">${only ? "No recordings yet." : f === "today" ? "No calls today yet." : "No calls yet."}</div>`}
    <button class="ghost wide" style="margin-top:14px" data-a="closesheet">Close</button></div></div>`;
 }
 
@@ -486,7 +528,7 @@ async function startCall(id) {
   const l = L(id); if (!l) return;
   if (!LIM() && !isAdmin()) { if (!onDuty()) return toast("Check in first"); if (onBreak()) return toast("End your break first"); }
   if (!LIM()) { const j = await act("callStart", { lead: l.id }, { silent: true, noRender: true }); if (!j) return; }
-  pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null; recMore = [];
+  lastLead = l.id; pend = { lead: l.id, phone: l.phone, t0: Date.now() }; store.set("pend", pend); recPick = null; recMore = [];
   sheet = { type: "call", lead: l.id, dur: 0, durSrc: "Enter the call length" }; render();
   if (NATIVE) Android.dial(digits(l.phone)); else location.href = "tel:" + digits(l.phone);
 }
@@ -565,13 +607,13 @@ document.addEventListener("click", async e => {
   switch (a) {
     case "login": return doLogin();
     case "demo": return startDemo();
-    case "tab": tab = id; openLead = null; if (id === "leads") { filter = "All"; q = ""; } window.scrollTo(0, 0); return render();
-    case "allleads": tab = "leads"; filter = "All"; q = ""; openLead = null; window.scrollTo(0, 0); return render();
-    case "newleads": tab = "leads"; filter = "New"; q = ""; window.scrollTo(0, 0); return render();
+    case "tab": return goTab(id);
+    case "allleads": return goTab("leads", "All");
+    case "newleads": return goTab("leads", "New");
     case "callsheet": sheet = { type: "calls" }; return render();
-    case "filter": filter = id; if (id === "All") q = ""; return render();   // "All" really shows all: an old search is cleared
+    case "filter": if (id === filter && !(id === "All" && q)) return; hist.push(spot()); filter = id; if (id === "All") q = ""; goY = 0; return render();   // "All" really shows all: an old search is cleared
     case "refresh": await load(); return toast("Updated");
-    case "open": openLead = id; if (sheet && sheet.type === "calls") sheet = null; window.scrollTo(0, 0); return render();
+    case "open": openLead = lastLead = id; if (sheet && sheet.type === "calls") sheet = null; return render();
     case "back": return goBack();
     case "call": return startCall(id);
     case "wa": if (NATIVE) Android.openUrl("https://wa.me/" + id); else window.open("https://wa.me/" + id); return;
@@ -600,8 +642,9 @@ document.addEventListener("click", async e => {
       const j = await act("leadUpdate", { lead: sheet.lead, status: st, note: note || ("Status: " + st), follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
-    case "recs": sheet = { type: "recs", only: false }; return render();
-    case "recall": case "reconly": if (sheet) sheet.only = a === "reconly"; return render();
+    case "team": sheet = { type: "team" }; return render();
+    case "recs": sheet = { type: "recs", f: id || "all" }; return render();
+    case "recf": if (sheet) sheet.f = id; return render();
     case "play": return playRec(id);
     case "playclose": return stopPlay();
     case "permask": try { Android.askPermissions(); } catch (e) {} return;
@@ -747,11 +790,20 @@ window.onSharedAudio = j => {
   const calls = (S.calls || []).filter(c => c.worker === S.me && !c.rec && c.t >= since).sort((a, b) => b.t - a.t).slice(0, 12);
   openLead = null; sheet = { type: "attach", rec, calls }; render();
 };
-function goBack() { if (sheet) { sheet = null; render(); return true; } if (openLead) { openLead = null; render(); return true; } if (S && tab !== "today") { tab = "today"; render(); return true; } return false; }
+function goBack() {   // one step: player, window, lead, previous page or filter, Today – then the app goes to the background
+  const p = $("plr"); if (p && !p.hidden) { stopPlay(); return true; }
+  if (sheet) { sheet = null; render(); return true; }
+  if (openLead) { openLead = null; render(); return true; }
+  if (!S) return false;
+  const h = hist.pop(); if (h) { tab = h.tab; filter = h.filter; q = h.q; goY = h.y; render(); return true; }
+  if (tab !== "today") { tabPos[tab] = spot(); tab = "today"; goY = 0; render(); return true; }
+  return false;
+}
 window.onBack = () => goBack();
 ["pointerdown", "keydown", "touchstart", "scroll"].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, { passive: true }));
 window.onAppResume = () => { visible = true; lastTouch = Date.now(); if (S) { load(true); afterCall(); if (sheet && sheet.type === "perms") render(); } };
-window.onAppPause = () => { visible = false; };
+window.onAppPause = () => { visible = false; savePlace(); };
+{ let t = 0; window.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(savePlace, 250); }, { passive: true }); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") window.onAppResume(); else window.onAppPause(); });
 
 /* refresh every 45 s (also keeps you "online"), break timer, idle logout */
@@ -807,7 +859,8 @@ const DEMO = (() => {
 /* ---------- start ---------- */
 (async () => {
   if (cfg.demo) { DEMO.reset(); applyState(DEMO.state()); render(); return; }
-  if (cfg.token) { $("app").innerHTML = '<div class="login"><p class="mute" style="text-align:center">Loading…</p></div>'; await load(); if (!S) render(); if (pend && S) { sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } else if (S && NATIVE) { permSheet(true); if (sheet) render(); } }
+  place0 = store.get("place", null);
+  if (cfg.token) { $("app").innerHTML = '<div class="login"><p class="mute" style="text-align:center">Loading…</p></div>'; await load(); if (!S) render(); else restorePlace(); if (pend && S) { sheet = { type: "call", lead: pend.lead, dur: 0 }; render(); afterCall(); } else if (S && NATIVE) { permSheet(true); if (sheet) render(); } }
   else render();
 })();
 </script>

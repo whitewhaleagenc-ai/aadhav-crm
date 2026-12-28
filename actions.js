@@ -322,12 +322,12 @@ const A = {
   // Check in / out can be switched ON and OFF many times a day. Each switch is shown to the admin
   // (and, for workers, to the managers) on the "Check-in / out" page.
   checkin(ctx) {
-    mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
+    role(ctx, "Sales Worker", "Sales Manager");
     need(!isOn(ctx.user.id), "You are already checked in");
     event(ctx, "checkin"); punch(ctx, "checkin"); return { msg: "Checked in" };
   },
   checkout(ctx) {
-    mainOnly(ctx); role(ctx, "Sales Worker", "Sales Manager");
+    role(ctx, "Sales Worker", "Sales Manager");
     need(isOn(ctx.user.id), "You are not checked in");
     db.prepare("UPDATE events SET open=0, end_t=? WHERE u=? AND type='break' AND open=1").run(now(), ctx.user.id);
     event(ctx, "checkout"); punch(ctx, "checkout"); return { msg: "Checked out" };
@@ -1171,7 +1171,7 @@ function run(type, ctx, data, sess) {
   if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
-  if (ctx.limited) need(["heartbeat", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
+  if (ctx.limited) need(["heartbeat", "checkin", "checkout", "punchSeen", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }

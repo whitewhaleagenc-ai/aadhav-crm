@@ -41,24 +41,22 @@ jobs:
 
       - name: Build APK
         working-directory: android-app
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleCrescoraRelease --no-daemon --stacktrace
 
       - name: Name the APK
         run: |
-          cp android-app/app/build/outputs/apk/aadhav/release/app-aadhav-release.apk AadhavCRM.apk
           cp android-app/app/build/outputs/apk/crescora/release/app-crescora-release.apk CrescoraCRM.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AadhavCRM-apk
+          name: CrescoraCRM-apk
           path: "*.apk"
 
       - name: Publish a download (Releases)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-1.22.${{ github.run_number }}
-          name: CRM apps 1.22 (build ${{ github.run_number }})
-          body: AadhavCRM.apk is for Aadhav Consultancy, CrescoraCRM.apk is for Crescora.
+          tag_name: app-1.23.${{ github.run_number }}
+          name: Crescora CRM app 1.23 (build ${{ github.run_number }})
+          body: Install CrescoraCRM.apk on the Crescora team phones.
           files: |
-            AadhavCRM.apk
             CrescoraCRM.apk
