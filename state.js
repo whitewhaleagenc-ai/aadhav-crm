@@ -76,6 +76,13 @@ function punchesFor(coId, ctx) {
     .all(coId, Date.now() - 30 * DAY).filter(x => x.u !== ctx.user.id && (r === "Admin" || x.role === "Sales Worker"))
     .map(x => ({ id: x.id, u: x.u, name: x.name, role: x.role, type: x.type, t: x.t, seen: !!x.seen_at, seenBy: x.seen_name || "" }));
 }
+// Daily update sheet (connected companies): admin sees all, manager own and workers', worker own
+function dailyRows(coId, ctx) {
+  const r = ctx && ctx.role, me = ctx && ctx.user && ctx.user.id; if (!me) return [];
+  return db.prepare(`SELECT d.*, u.name, u.role FROM daily d LEFT JOIN users u ON u.id=d.u WHERE d.co=? ${r === "Sales Worker" ? "AND d.u=?" : ""} ORDER BY d.d DESC, d.n DESC LIMIT 5000`)
+    .all(...(r === "Sales Worker" ? [coId, me] : [coId])).filter(x => r === "Admin" || x.u === me || (r === "Sales Manager" && x.role === "Sales Worker"))
+    .map(x => ({ id: x.id, u: x.u, name: x.name || "", d: x.d, lead: x.lead || "", client: x.client || "", phone: x.phone || "", work: x.work || "", text: x.text || "", next: x.next_d || "", t: x.t, updated: x.updated, by: x.by_name || "" }));
+}
 // Registrations after a lead is converted (payment, interview)
 function regsFor(coId, workerId) {
   return db.prepare(`SELECT r.* FROM regs r JOIN leads l ON l.id=r.lead AND l.co=r.co WHERE r.co=? ${workerId ? "AND l.assigned=?" : ""} ORDER BY r.updated DESC`)
@@ -113,6 +120,7 @@ function dataFor(coId, ctx, opts = {}) {
     trash: ctx && ctx.role === "Admin" && !opts.workerId ? db.prepare("SELECT id,kind,label,by_name,t FROM trash WHERE co=? ORDER BY t DESC LIMIT 500").all(coId)
       .map(x => ({ id: x.id, kind: x.kind, label: x.label, byName: x.by_name, t: x.t })) : [],
     regs: regsFor(coId, workerOnly),
+    daily: c.is_main ? [] : dailyRows(coId, ctx),
     files: db.prepare(`SELECT f.id,f.lead,f.name,f.mime,f.size,f.by_u,f.t FROM files f JOIN leads l ON l.id=f.lead AND l.co=f.co WHERE f.co=? ${workerOnly ? "AND l.assigned=?" : ""} ORDER BY f.t DESC LIMIT 3000`).all(...(workerOnly ? [coId, workerOnly] : [coId])).map(f => ({ id: f.id, lead: f.lead, name: f.name, mime: f.mime, size: f.size, by: f.by_u, t: f.t })),
     meetings: db.prepare(`SELECT m.* FROM meetings m JOIN leads l ON l.id=m.lead AND l.co=m.co WHERE m.co=? ${workerOnly ? "AND l.assigned=?" : ""} ORDER BY m.at DESC LIMIT 1000`).all(...(workerOnly ? [coId, workerOnly] : [coId]))
       .map(m => ({ id: m.id, reg: m.reg, lead: m.lead, at: m.at, mode: m.mode || "", link: m.link || "", place: m.place || "", note: m.note || "", status: m.status, sentAt: m.sent_at, byName: m.by_name || "", created: m.created })),
@@ -149,7 +157,7 @@ function buildState(sess) {
 
   const S = dataFor(co.id, ctx, { workerId: role === "Sales Worker" ? user.id : null });
   // Leads are private to each company: the main admin visiting a connected company sees its team, not its leads
-  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.callTotals = {}; S.quotes = []; S.finds = []; S.regs = []; S.meetings = []; S.files = []; S.projects = []; S.trash = []; S.private = true; }
+  if (ctx.limited && ctx.rootAdmin && user.co !== co.id) { S.leads = []; S.calls = []; S.callTotals = {}; S.daily = []; S.quotes = []; S.finds = []; S.regs = []; S.meetings = []; S.files = []; S.projects = []; S.trash = []; S.private = true; }
   if (role === "Sales Worker") {
     // workers see their team mates' names for history, but nothing else about them
     S.users = db.prepare("SELECT * FROM users WHERE co=? AND active=1").all(co.id).map(publicUser);
@@ -184,4 +192,4 @@ function buildState(sess) {
   return { S, co: co.id, main: main.id, rootAdmin, brands, myAccess, guest: null, home: user.co };
 }
 
-module.exports = { buildState, context, company, mainCompany, userById, DAY, brandOf };
+module.exports = { dailyRows, buildState, context, company, mainCompany, userById, DAY, brandOf };

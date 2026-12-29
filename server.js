@@ -440,6 +440,26 @@ app.get("/api/report.xlsx", auth, async (req, res) => {
   } catch (e) { console.error("report.xlsx", e); res.status(500).json({ error: "Could not make the Excel file" }); }
 });
 
+// Daily update sheet as an Excel file (same rows the person sees on the page)
+app.get("/api/daily.xlsx", auth, async (req, res) => {
+  const c = req.ctx; if (!c.limited || c.guest || (req.sess && req.sess.scope)) return res.status(403).json({ error: "Not allowed" });
+  try {
+    const ok = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "", from = ok(req.query.from), to = ok(req.query.to), u = String(req.query.u || "");
+    const rows = require("./state").dailyRows(c.co.id, c).filter(x => (!from || x.d >= from) && (!to || x.d <= to) && (!u || x.u === u)).reverse();
+    const ExcelJS = require("exceljs"), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Daily update", { views: [{ state: "frozen", ySplit: 1 }] }), dm = d => d ? d.split("-").reverse().join("-") : "";
+    ws.columns = [["No", 6], ["Date", 13], ["Name", 20], ["Client", 28], ["Phone", 18], ["Work", 13], ["Update", 60], ["Next date", 13]].map(([header, width]) => ({ header, width }));
+    rows.forEach((x, i) => ws.addRow([i + 1, dm(x.d), x.name, x.client, x.phone, x.work, x.text, dm(x.next)]));
+    ws.eachRow((r, n) => r.eachCell({ includeEmpty: true }, k => {
+      k.font = { name: "Arial", size: 11, bold: n === 1, color: { argb: n === 1 ? "FFFFFFFF" : "FF1B1B20" } }; k.alignment = { vertical: "top", wrapText: true };
+      if (n === 1) k.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF25262B" } };
+      const b = { style: "thin", color: { argb: "FFC9CCD3" } }; k.border = { top: b, left: b, bottom: b, right: b };
+    }));
+    ws.autoFilter = "A1:H1";
+    const buf = await wb.xlsx.writeBuffer();
+    res.set({ "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="Daily-update${from ? "-" + from : ""}${to && to !== from ? "-to-" + to : ""}.xlsx"`, "Cache-Control": "no-store" }).send(Buffer.from(buf));
+  } catch (e) { console.error("daily.xlsx", e); res.status(500).json({ error: "Could not make the Excel file" }); }
+});
+
 // The phone app plays recordings through a private link that works for 15 minutes (an audio player can't send the login)
 const PLAY_KEY = crypto.randomBytes(32);
 const playSig = (id, exp) => crypto.createHmac("sha256", PLAY_KEY).update(id + "." + exp).digest("hex");

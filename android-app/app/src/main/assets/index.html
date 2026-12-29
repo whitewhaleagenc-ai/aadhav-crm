@@ -116,7 +116,9 @@ body.cres{--navy:#eceef3;--navy2:#d2a04a;--gold:#d2a04a;--gold2:#d2a04a;--bg:#15
 .cres .av{background:rgba(210,160,74,.15);color:#d2a04a}.cres .toast{background:#d2a04a;color:#17130a;font-weight:600;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .cres .sheet{background:rgba(0,0,0,.62)}.cres .sheet>div{background:#1e1f24;border-top:1px solid var(--line);border-radius:18px 18px 0 0}.cres .rec{background:#1c1d22;border:1px solid var(--line)}
 .cres .chip{background:#33353c;color:#d5d9e2;font-weight:600}.cres .c-New{background:#1d2f4d;color:#93c5fd}.cres .c-Interested{background:#3a3019;color:#d2a04a}.cres .c-Follow-up{background:#2e2545;color:#c4a8ff}.cres .c-Call-back{background:#41321c;color:#f0a647}.cres .c-Discussion-scheduled,.cres .c-Discussion-done{background:#12324a;color:#7dd3fc}.cres .c-Converted{background:#143a28;color:#6ee7a8}.cres .c-Not-interested,.cres .c-Drop,.cres .c-Junk{background:#452329;color:#ff9d9d}.cres .c-Busy{background:#43291c;color:#fdba74}
-.cres .sw{background:#1c1d22;border:1px solid var(--line);border-radius:30px;color:var(--ink);font-weight:600}.cres .sw .knob{background:#4a4d57}.cres .sw.on .knob{background:#16a34a}.cres .sw.on{border-color:#16a34a}.cres .row>div{min-width:0}.cres .row input{min-width:0;width:100%}.cres .row input[type=date]{padding-left:10px;padding-right:8px;font-size:14px}.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
+.cres .sw{background:#1c1d22;border:1px solid var(--line);border-radius:30px;color:var(--ink);font-weight:600}.cres .sw .knob{background:#4a4d57}.cres .sw.on .knob{background:#16a34a}.cres .sw.on{border-color:#16a34a}.cres .row>div{min-width:0}.cres .row input{min-width:0;width:100%}.cres .row input[type=date]{padding-left:10px;padding-right:8px;font-size:14px}.dday{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}.dday button{flex:none;width:44px;min-height:40px;padding:0;font-size:20px}.dday button:disabled{opacity:.35}
+.xls{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:1.4}.xls th,.xls td{border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.xls th{background:#1c1d22;color:var(--mute);font-size:12.5px;font-weight:600}.xls th:nth-child(1){width:38px}.xls th:nth-child(2){width:36%}.xls td:first-child{color:var(--mute);text-align:center;padding:8px 2px}.xls small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}.xls b{font-weight:600}.xls small.wk{color:var(--gold);margin:0 0 2px;font-weight:600}
+.cres .login img{border-radius:24px;box-shadow:0 0 0 1px var(--line)}.cres .login .card{padding:20px}
 .cl{padding:15px 0;border-bottom:1px solid #34363d}.cl:first-child{padding-top:2px}.cl:last-child{border:0;padding-bottom:2px}
 .cl .hd{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}.cl .hd b{font-size:15.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.cl .hd .chip{flex:none;margin-top:1px;white-space:normal;text-align:center;max-width:42%}
 .cl .ml{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--mute);margin-top:5px;min-width:0}.cl .ml svg{width:15px;height:15px;flex:none;margin-top:3px;opacity:.85}.cl .ml>span{min-width:0;overflow-wrap:anywhere}.cl .ml.ph>span{color:var(--ink);font-size:14.5px}.cl .ml.nt>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#d5d9e2}
@@ -173,6 +175,35 @@ function leaveReqCard() {
   if (!LIM() || !seesAll()) return ""; const ls = leaveReqs();
   return `<div class="card"><h2>Leave requests</h2>${ls.length ? ls.map(x => `<div class="note"><b>${esc(U(x.u).name)}</b><small style="margin:2px 0 0">${esc(x.type)} · ${dmyS(x.from)}${x.to !== x.from ? " to " + dmyS(x.to) : ""}</small><div style="margin:4px 0 0">${esc(x.reason || "")}</div><div class="row" style="margin-top:10px"><button class="pri" data-a="lvyes" data-id="${esc(x.id)}">Approve</button><button class="ghost" data-a="lvno" data-id="${esc(x.id)}">Reject</button></div></div>`).join("") + '<p class="mute small" style="margin:10px 0 0">To move their follow-ups to another person, approve on the website.</p>' : '<div class="empty">No leave requests waiting.</div>'}</div>`;
 }
+/* ---------- Daily update: a small Excel-style sheet; the website shows it and can edit it ---------- */
+const WORKS = ["Call", "Meeting", "Visit", "Follow-up", "Quotation", "Other"];
+const dayRows = d => (S.daily || []).filter(x => x.d === d);
+const dayStep = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return ymd(x.getTime()); };
+const myCallsLeft = () => { const n = S.calls.filter(c => c.worker === S.me && isToday(c.t)).length; return n; };
+function dailySheet() {
+  const td = ymd(Date.now()), d = sheet.d || td, rows = dayRows(d).slice().reverse(), all = seesAll();
+  return `<div class="sheet" data-a="closesheet"><div style="min-height:88vh"><div class="handle"></div><div class="between"><h2>Daily update</h2><button class="ghost" style="flex:none;min-height:36px;padding:4px 12px;font-size:13px" data-a="closesheet">Close</button></div>
+   <div class="dday"><button class="ghost" data-a="dday" data-id="${dayStep(d, -1)}" aria-label="Previous day">‹</button><b>${d === td ? "Today, " : ""}${dmyS(d)}</b><button class="ghost" data-a="dday" data-id="${dayStep(d, 1)}" ${d >= td ? "disabled" : ""} aria-label="Next day">›</button></div>
+   <div class="row" style="margin:0 0 12px"><button class="pri" data-a="dadd">+ Add row</button>${d === td && myCallsLeft() ? `<button class="ghost" data-a="dcalls">Add today's calls</button>` : ""}</div>
+   ${rows.length ? `<table class="xls"><thead><tr><th>No</th><th>Client</th><th>Update</th></tr></thead><tbody>${rows.map((x, i) => `<tr data-a="dedit" data-id="${esc(x.id)}" role="button"><td>${i + 1}</td><td><b>${esc(x.client)}</b>${x.phone ? `<small>${esc(x.phone)}</small>` : ""}${all ? `<small>By ${esc(x.name)}</small>` : ""}</td><td><small class="wk">${esc(x.work)}</small>${esc(x.text)}${x.next ? `<small>Next: ${dmyS(x.next)}</small>` : ""}</td></tr>`).join("")}</tbody></table><p class="mute small" style="margin:10px 0 0">Tap a row to change it.</p>` : `<div class="empty">No updates ${d === td ? "today yet" : "on this day"}.</div>`}</div></div>`;
+}
+function dailyForm() {
+  const x = sheet.id ? (S.daily || []).find(r => r.id === sheet.id) || {} : {}, v = Object.assign({ lead: x.lead || "", client: x.client || "", phone: x.phone || "", work: x.work || "Call", text: x.text || "", next_d: x.next || "", d: x.d || sheet.d }, sheet.v || {}), ls = myLeads().slice().sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="sheet"><div><div class="handle"></div><h2>${sheet.id ? "Change row" : "Add row"}</h2>
+   <label for="dlc">Client name <span class="req">*</span></label><input id="dlc" data-dv="client" list="dll" autocomplete="off" maxlength="120" value="${esc(v.client)}" placeholder="Type a name, or pick a lead"><datalist id="dll">${ls.slice(0, 500).map(l => `<option value="${esc(l.name)}">${esc(l.phone)}</option>`).join("")}</datalist>
+   <label for="dlp">Phone</label><input id="dlp" data-dv="phone" type="tel" inputmode="tel" maxlength="30" value="${esc(v.phone)}">
+   <label for="dlk">Work</label><select id="dlk" data-dv="work">${WORKS.map(w => `<option ${w === v.work ? "selected" : ""}>${w}</option>`).join("")}</select>
+   <label for="dlt">Update <span class="req">*</span></label><textarea id="dlt" data-dv="text" rows="4" maxlength="2000" placeholder="What happened today?">${esc(v.text)}</textarea>
+   <div class="row"><div style="flex:1"><label for="dld">Date</label><input id="dld" data-dv="d" type="date" max="${ymd(Date.now())}" value="${esc(v.d)}"></div><div style="flex:1"><label for="dln">Next date</label><input id="dln" data-dv="next_d" type="date" value="${esc(v.next_d)}"></div></div>
+   <p class="err" id="dlerr"></p><div class="row"><button class="pri" style="flex:2" data-a="dsave">Save</button><button class="ghost" data-a="dback">Back</button></div>${sheet.id ? `<button class="warn wide" style="margin-top:12px" data-a="ddel" data-id="${esc(sheet.id)}">Delete row</button>` : ""}</div></div>`;
+}
+const dailyBack = () => { sheet = { type: "daily", d: sheet.d }; render(); };
+document.addEventListener("input", e => {
+  const k = e.target.dataset && e.target.dataset.dv; if (!k || !sheet || sheet.type !== "dform") return;
+  sheet.v = sheet.v || {}; sheet.v[k] = e.target.value;
+  if (k === "client") { const m = myLeads().filter(l => l.name === e.target.value); if (m.length === 1 && m[0].phone) { sheet.v.lead = m[0].id; sheet.v.phone = m[0].phone; $("dlp").value = m[0].phone; } else delete sheet.v.lead; }
+  if (k === "phone") delete sheet.v.lead;
+});
 function teamList() {
   return S.users.filter(u => u.role !== "Admin").map(u => { const ev = S.log.filter(e => e.u === u.id && (e.type === "checkin" || e.type === "checkout") && isToday(e.t)).sort((a, b) => a.t - b.t), last = ev[ev.length - 1], first = ev.find(e => e.type === "checkin");
     return { id: u.id, name: u.name, role: u.role, on: !!last && last.type === "checkin", last, first, today: S.calls.filter(c => c.worker === u.id && isToday(c.t)).length, total: (S.callTotals || {})[u.id] || 0 }; });
@@ -356,7 +387,7 @@ function todayView() {
   const next = fu.slice(0, 4);
   return topBar((ST && ST.brands && ST.brands[ST.co] && ST.brands[ST.co].name) || "Aadhav Consultancy", new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })) + `<main>${att}
    ${LIM() ? `<div class="stats">${tile("recs", "today", callsNow().length, "Calls today")}${tile("recs", "all", callsTotal(), "Total calls")}${seesAll() ? tile("team", "", `${team.filter(u => u.on).length}/${team.length}`, "Checked in") : tile("recs", "today", dur(talk), "Talk time")}${tile("allleads", "", myLeads().length, "All leads")}${tile("tab", "follow", fu.length, "Follow-ups")}${tile("newleads", "", nw, "New leads")}</div>` : `<div class="stats"><div class="stat" data-a="callsheet" role="button"><b>${calls.length}</b><span>Calls of ${tgt} ›</span><div class="bar"><i style="width:${Math.min(100, calls.length / tgt * 100)}%"></i></div></div><div class="stat" data-a="callsheet" role="button"><b>${dur(talk).replace(/:\d\d$/, "")}<small style="font-size:12px"> min</small></b><span>Talk time ›</span></div><div class="stat" data-a="newleads" role="button"><b>${nw}</b><span>New leads ›</span></div></div>`}
-   <div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
+   ${LIM() ? `<div class="card dcard" data-a="daily" role="button"><div class="between"><div><h2>Daily update</h2><div class="mute small">${dayRows(ymd(Date.now())).length ? dayRows(ymd(Date.now())).length + (dayRows(ymd(Date.now())).length === 1 ? " row" : " rows") + " today" : "Nothing written today yet"}</div></div><button class="pri" style="flex:none;min-height:40px;padding:4px 16px" data-a="daily">Open sheet</button></div></div>` : ""}<div class="card"><div class="between"><h2>Next follow-ups</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="tab" data-id="follow">All</button></div>
    ${next.length ? next.map(l => leadRow(l, `<b class="${l.follow < Date.now() ? "red" : ""}">${when(l.follow)}</b>`)).join("") : '<div class="empty">No follow-ups planned.</div>'}</div>
    ${LIM() ? `<button class="ghost wide" style="margin:6px 0 10px" data-a="recs"><span style="display:inline-flex;gap:8px;align-items:center"><span style="width:18px;height:18px;display:inline-flex">${ICON.phone}</span> Calls &amp; recordings</span></button>` : ""}<button class="ghost wide" style="margin:${LIM() ? "0 0 14px" : "6px 0 14px"}" data-a="recup">${isCres() ? `<span style="display:inline-flex;gap:8px;align-items:center">${ICON.up} Upload a call recording</span>` : "⬆ Upload a call recording"}</button>
    ${nw ? `<div class="card"><div class="between"><h2>New leads to call</h2><button class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-a="newleads">All</button></div>${myLeads().filter(l => l.status === "New").slice(0, 4).map(l => leadRow(l)).join("")}</div>` : ""}</main>`;
@@ -486,7 +517,7 @@ function render() {
   const app = $("app"); document.body.classList.toggle("cres", isCres()); { const m = document.querySelector("meta[name=theme-color]"); if (m) m.content = isCres() ? "#25262b" : "#0f2350"; }
   if (!S) { app.innerHTML = loginView(); document.body.classList.remove("onduty", "offduty"); dutyPrev = undefined; return; }
   const y = goY !== null ? goY : window.scrollY, dt = document.querySelector(".detail"), sh = document.querySelector(".sheet>div"), dk = dt && dt.dataset.lead === openLead ? dt.scrollTop : 0, sk = sh && sheet && sh.dataset.t === sheet.type ? sh.scrollTop : 0; goY = null;
-  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "perms" ? permsView() : sheet.type === "recs" ? callsSheet() : sheet.type === "team" ? teamSheet() : sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
+  app.innerHTML = pendBanner() + ({ today: todayView, leads: leadsView, follow: followView, me: meView }[tab] || todayView)() + tabsBar() + (openLead ? detailView() : "") + (sheet ? (sheet.type === "perms" ? permsView() : sheet.type === "recs" ? callsSheet() : sheet.type === "team" ? teamSheet() : sheet.type === "daily" ? dailySheet() : sheet.type === "dform" ? dailyForm() : sheet.type === "calls" ? callSheet() : sheet.type === "logout" ? logoutSheet() : sheet.type === "callreq" ? callReqSheet() : sheet.type === "attach" ? attachSheet() : sheet.type === "recup" ? recupSheet() : sheet.type === "addlead" ? addLeadSheet() : resultSheet()) : "");
   if (sheet && ["call", "update"].includes(sheet.type)) syncFollow();
   { const d = document.querySelector(".detail"), h = document.querySelector(".sheet>div"); if (d) { d.dataset.lead = openLead; d.scrollTop = dk; } if (h && sheet) { h.dataset.t = sheet.type; h.scrollTop = sk; } }
   window.scrollTo(0, y); savePlace();
@@ -651,6 +682,15 @@ document.addEventListener("click", async e => {
       const j = await act("leadUpdate", { lead: sheet.lead, status: st, note: note || ("Status: " + st), follow: f }, { err: m => { $("rerr").textContent = m; }, noRender: true }); if (j) { sheet = null; render(); } return; }
     case "note": { const v = $("nt").value.trim(); if (!v) return toast("Write a note first"); return act("addNote", { lead: id, text: v }); }
     case "findrec": return findRec(false);
+    case "daily": sheet = { type: "daily", d: ymd(Date.now()) }; return render();
+    case "dday": sheet = { type: "daily", d: id }; return render();
+    case "dadd": sheet = { type: "dform", d: sheet.d }; return render();
+    case "dedit": sheet = { type: "dform", d: sheet.d, id }; return render();
+    case "dback": return dailyBack();
+    case "dcalls": return act("dailyCalls");
+    case "dsave": { const v = { client: $("dlc").value, phone: $("dlp").value, work: $("dlk").value, text: $("dlt").value, d: $("dld").value, next_d: $("dln").value }; if (sheet.v && sheet.v.lead) v.lead = sheet.v.lead; if (sheet.id) v.id = sheet.id;
+      const j = await act("dailySave", v, { noRender: true, err: m => { $("dlerr").textContent = m; } }); if (j) { sheet.d = v.d || sheet.d; dailyBack(); } return; }
+    case "ddel": if (confirmTwice(el, "Tap again to delete")) { const j = await act("dailyDel", { id }, { noRender: true }); if (j) dailyBack(); } return;
     case "team": sheet = { type: "team" }; return render();
     case "recs": sheet = { type: "recs", f: id || "all" }; return render();
     case "recf": if (sheet) sheet.f = id; return render();
@@ -803,6 +843,7 @@ window.onSharedAudio = j => {
 };
 function goBack() {   // one step: player, window, lead, previous page or filter, Today – then the app goes to the background
   const p = $("plr"); if (p && !p.hidden) { stopPlay(); return true; }
+  if (sheet && sheet.type === "dform") { dailyBack(); return true; }
   if (sheet) { sheet = null; render(); return true; }
   if (openLead) { openLead = null; render(); return true; }
   if (!S) return false;

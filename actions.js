@@ -188,7 +188,21 @@ function putRows(table, rows) {
 }
 
 const KIND_NAME = { lead: "Lead", note: "Note", followup: "Follow-up", call: "Call", leave: "Leave request", holiday: "Holiday",
-  campaign: "Lead form", pwreq: "Password request", access: "Access request", logout: "Logout", punch: "Check-in / out", user: "User" };
+  campaign: "Lead form", pwreq: "Password request", access: "Access request", logout: "Logout", punch: "Check-in / out", user: "User", daily: "Daily update" };
+
+// ---------- daily update sheet (Crescora): staff fill it in the phone app, the website shows and edits it ----------
+const WORKS = ["Call", "Meeting", "Visit", "Follow-up", "Quotation", "Other"];
+function dailyFor(ctx, id) {   // the admin: every row; the manager: own and workers'; a worker: own
+  const x = db.prepare("SELECT d.*, u.role urole FROM daily d LEFT JOIN users u ON u.id=d.u WHERE d.co=? AND d.id=?").get(ctx.co.id, str(id, 40)); need(x, "Row not found", 404);
+  need(ctx.role === "Admin" || x.u === ctx.user.id || (ctx.role === "Sales Manager" && x.urole === "Sales Worker"), "You can't change this row", 403);
+  return x;
+}
+function dailyLead(ctx, lead, phone) {   // the lead this row is about: picked, or found by its mobile number
+  if (lead) return leadFor(ctx, lead).id;
+  const p = ph10(phone); if (p.length < 10) return null;
+  const l = db.prepare("SELECT id, assigned FROM leads WHERE co=? AND phone10=?").get(ctx.co.id, p);
+  return l && (ctx.role !== "Sales Worker" || l.assigned === ctx.user.id) ? l.id : null;
+}
 
 function isOn(uid) {
   const e = db.prepare("SELECT type FROM events WHERE u=? AND type IN ('checkin','checkout') AND t>=? ORDER BY t DESC, n DESC LIMIT 1").get(uid, todayStart());
@@ -644,7 +658,7 @@ const A = {
     if (data.rows) {
       if (data.rows.notes) data.rows.notes = data.rows.notes.filter(n => n.lead && (x.kind === "lead" || db.prepare("SELECT 1 FROM leads WHERE id=?").get(n.lead)));
       if (data.rows.calls && x.kind === "call") need(db.prepare("SELECT 1 FROM leads WHERE id=?").get(data.rows.calls[0].lead), "Restore the lead first");
-      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access", "logouts", "punches"]) if (data.rows[t]) putRows(t, data.rows[t]);
+      for (const t of ["leads", "notes", "calls", "leaves", "holidays", "campaigns", "pwreq", "access", "logouts", "punches", "daily"]) if (data.rows[t]) putRows(t, data.rows[t]);
     }
     if (data.set) {
       need(["leads", "users"].includes(data.set.table), "Can't restore this");
@@ -667,6 +681,41 @@ const A = {
     }
     need(n, "Not in the recycle bin");
     return { msg: n === 1 ? "Deleted for good" : `${n} items deleted for good` };
+  },
+
+  // ---------- daily update ----------
+  dailySave(ctx, d) {
+    need(ctx.limited, "Not available in this workspace", 403); role(ctx, "Admin", "Sales Manager", "Sales Worker");
+    const old = d.id ? dailyFor(ctx, d.id) : null, has = k => d[k] !== undefined, v = {};
+    const pick = (k, max) => has(k) ? str(d[k], max) : old ? old[k] || "" : "";
+    v.d = pick("d", 10) || ymd(new Date()); need(isDate(v.d) && !isNaN(new Date(v.d + "T12:00")), "Pick the date"); need(v.d <= ymd(new Date()), "The date can't be after today");
+    v.lead = has("lead") || has("phone") || !old ? dailyLead(ctx, has("lead") ? str(d.lead, 40) : old && !has("phone") ? old.lead : "", pick("phone", 30)) : old.lead;
+    const l = v.lead ? db.prepare("SELECT name, phone FROM leads WHERE id=?").get(v.lead) : null;
+    v.client = pick("client", 120) || (l ? l.name : ""); v.phone = pick("phone", 30) || (l ? l.phone : "") || "";
+    need(v.client, "Enter the client name");
+    v.work = pick("work", 20) || "Call"; need(WORKS.includes(v.work), "Pick the type of work");
+    v.text = pick("text", 2000); need(v.text, "Write the update");
+    v.next_d = pick("next_d", 10); need(!v.next_d || isDate(v.next_d), "Pick the next date"); v.next_d = v.next_d || null;
+    v.updated = now(); v.by_name = ctx.user.name;
+    if (old) { db.prepare("UPDATE daily SET d=@d, lead=@lead, client=@client, phone=@phone, work=@work, text=@text, next_d=@next_d, updated=@updated, by_name=@by_name WHERE id=@id").run({ ...v, id: old.id }); return { msg: "Saved", rowId: old.id }; }
+    return { msg: "Added to today's sheet".replace("today's", v.d === ymd(new Date()) ? "today's" : "the"), rowId: insert("daily", "D", { co: ctx.co.id, u: ctx.user.id, call: null, t: now(), ...v }) };
+  },
+  dailyCalls(ctx) {   // today's saved calls that are not in the sheet yet
+    need(ctx.limited, "Not available in this workspace", 403); role(ctx, "Admin", "Sales Manager", "Sales Worker");
+    const cs = db.prepare(`SELECT c.*, l.name lname, l.phone lphone, l.follow lfollow FROM calls c JOIN leads l ON l.id=c.lead AND l.co=c.co
+      WHERE c.co=? AND c.worker=? AND c.t>=? AND NOT EXISTS (SELECT 1 FROM daily d WHERE d.co=c.co AND d.call=c.id) ORDER BY c.t`).all(ctx.co.id, ctx.user.id, todayStart());
+    for (const c of cs) {
+      const n = db.prepare("SELECT text FROM notes WHERE co=? AND lead=? AND by_u=? AND t>=? ORDER BY t, n LIMIT 1").get(ctx.co.id, c.lead, ctx.user.id, c.t);
+      insert("daily", "D", { co: ctx.co.id, u: ctx.user.id, d: ymd(new Date()), lead: c.lead, call: c.id, client: c.lname || c.lphone || "—", phone: c.lphone || "", work: "Call",
+        text: str(c.status + (n && n.text ? " – " + n.text : ""), 2000), next_d: c.lfollow ? ymd(new Date(c.lfollow)) : null, t: now(), updated: now(), by_name: ctx.user.name });
+    }
+    return { msg: cs.length ? `${cs.length} call${cs.length === 1 ? "" : "s"} added` : "All of today's calls are already in the sheet" };
+  },
+  dailyDel(ctx, d) {
+    need(ctx.limited, "Not available in this workspace", 403);
+    const { urole, ...x } = dailyFor(ctx, d.id);
+    toBin(ctx, "daily", `${x.client} · ${x.d}`, { rows: { daily: [x] } });
+    db.prepare("DELETE FROM daily WHERE id=?").run(x.id); return { msg: "Row deleted" };
   },
 
   // ---------- leave ----------
@@ -1177,7 +1226,7 @@ function run(type, ctx, data, sess) {
   if (ctx.limited && ctx.rootAdmin && ctx.user.co !== ctx.co.id) need(["heartbeat", "switchCompany", "addUser", "userReset", "userDeactivate", "profileSave", "passwordChange"].includes(type),
     `${ctx.co.name}'s leads are private to ${ctx.co.name}`, 403);
   // Connected companies: leads only
-  if (ctx.limited) need(["heartbeat", "leaveApply", "leaveDecide", "checkin", "checkout", "punchSeen", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
+  if (ctx.limited) need(["heartbeat", "dailySave", "dailyCalls", "dailyDel", "leaveApply", "leaveDecide", "checkin", "checkout", "punchSeen", "callRequest", "callReqDone", "callSave", "addLead", "bulkImport", "assign", "leadUpdate", "addNote", "setEmail", "addUser", "userReset", "userDeactivate",
     "profileSave", "passwordChange", "pwDecide", "del", "restore", "purge", "logoutSeen", "leadEdit", "leadAgency", "agenciesSave", "statusesSave", "leadField", "listSave", "bulkAssign", "reqAccess", "guestEnter", "guestLeave", "switchCompany", "coPinSet", "quoteSave", "quoteDel", "apifyToken", "projStart", "projSave", "projStage", "projQr", "settingsSave", "regStart", "regSave", "paySent", "payMark", "regDone", "ivSave", "ivSent", "onbSave", "mtgSave", "mtgSent", "moneyAdd", "moneyDel", "trackSave", "trackDel", "ptrackSave", "ptrackDel", "tlinkList", "tlinkReset"].includes(type), "Not available in this workspace", 403);
   return fn(ctx, data || {}, sess);
 }

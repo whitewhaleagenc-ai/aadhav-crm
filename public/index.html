@@ -914,12 +914,12 @@ VIEWS.followups=me=>{const {g,list}=fuList(me),wk=me.role==="Sales Worker",T=[["
 
 /* ---------- Calls page filters (used by dashboard links) ---------- */
 VIEWS.calls=me=>{let list=[...S.calls];const d=CF.day==="today"?ymd(new Date()):CF.day;
- if(d)list=list.filter(c=>ymd(new Date(c.t))===d);if(CF.missing)list=list.filter(c=>!c.rec&&c.dur>0);if(CF.worker)list=list.filter(c=>c.worker===CF.worker);
+ if(d)list=list.filter(c=>ymd(new Date(c.t))===d);if(CF.missing)list=list.filter(c=>!c.rec&&c.dur>0);if(CF.worker)list=list.filter(c=>c.worker===CF.worker);if(CF.lead)list=list.filter(c=>c.lead===CF.lead);
  return `<div class="filters" style="grid-template-columns:repeat(4,minmax(0,1fr)) auto"><input id="cfday" type="date" value="${esc(d)}" aria-label="Day">
  <select id="cfw"><option value="">All workers</option>${workers().map(w=>`<option value="${w.id}" ${CF.worker===w.id?"selected":""}>${esc(w.name)}</option>`).join("")}</select>
  <label class="row" style="margin:0;font-weight:600"><input id="cfmiss" type="checkbox" style="width:auto;min-height:0" ${CF.missing?"checked":""}> Recording missing only</label>
  <button class="ghost" data-x="callsclear">Show all calls</button><button class="pri" data-a="export" data-kind="calls">Export</button></div>
- <p class="mute" style="margin:-6px 0 12px">${list.length} call${list.length===1?"":"s"}${d?" on "+dmyS(d):""}${CF.missing?" with the recording missing":""}. Rows in red: the call happened but the recording is not uploaded yet.</p>${callsTable(list)}`};
+ ${CF.lead?`<div class="card row" style="margin:0 0 12px;padding:10px 14px"><span>Calls with <b>${esc(L(CF.lead).name)}</b></span><span class="sp"></span><button class="ghost" data-x="callsclear">Show all calls</button></div>`:""}<p class="mute" style="margin:-6px 0 12px">${list.length} call${list.length===1?"":"s"}${d?" on "+dmyS(d):""}${CF.missing?" with the recording missing":""}. Rows in red: the call happened but the recording is not uploaded yet.</p>${callsTable(list)}`};
 const _myDay=VIEWS["my-day"];VIEWS["my-day"]=me=>checkCard(me)+_myDay(me);
 
 /* ---------- CSV download with custom dates ---------- */
@@ -1065,7 +1065,7 @@ function leadMatch(l,q){q=String(q||"").trim();if(!q)return true;
 select[data-assign]{min-width:130px}td:last-child{white-space:nowrap}
 .binkind{display:inline-block;min-width:96px;font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}`;document.head.appendChild(st)})();
 const DEL_ADMIN=["campaign","holiday","user"];
-const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user",logout:"logout",punch:"check-in / out"};
+const DEL_NAME={lead:"lead",note:"note",followup:"follow-up",call:"call",leave:"leave request",holiday:"holiday",campaign:"lead form",pwreq:"password request",access:"access request",user:"user",logout:"logout",punch:"check-in / out",daily:"daily update"};
 function canDel(kind){if(guest||!S.me)return false;const r=U(S.me).role;if(r!=="Admin"&&r!=="Sales Manager")return false;if(DEL_ADMIN.includes(kind)&&r!=="Admin")return false;if(LIM()&&!["lead","note","followup","logout","leave","punch"].includes(kind))return false;return true}
 function delB(kind,id,what){return canDel(kind)?`<button class="ghost delb" data-x="del" data-kind="${kind}" data-id="${esc(String(id))}" data-what="${esc(what||"")}" title="Delete ${DEL_NAME[kind]}" aria-label="Delete ${DEL_NAME[kind]}">🗑</button>`:""}
 (()=>{const add=(arr,k,t,before)=>{if(!arr||arr.some(n=>n[0]===k))return;const i=arr.findIndex(n=>n[0]===before);arr.splice(i<0?arr.length:i,0,[k,t])};
@@ -2231,6 +2231,49 @@ function dutyTable(me){if(!["Admin","Sales Manager"].includes(me.role)||guest)re
  const cs=callsNow(me),box=(n,l)=>`<div class="card kpi"><div class="n">${n}</div><div class="l">${l}</div></div>`;
  return `<div class="grid g4 g4f">${box(cs.length,"Calls today")}${box(callsAll(me),"Total calls")}${box(cs.filter(c=>c.dur>0).length,"Answered today")}${box(dur(cs.reduce((a,c)=>a+(c.dur||0),0)),"Talk time today")}</div>${dutyTable(me)}<div style="height:16px"></div>`+base(me)}}
 document.head.insertAdjacentHTML("beforeend",`<style>@media(min-width:900px){.grid.g4f:has(>.kpi){grid-template-columns:repeat(4,1fr)}}.dutyt td{vertical-align:middle}</style>`);
+/* ---------- v38: Daily update – an Excel-style sheet; staff fill it in the phone app, here it is read and edited ---------- */
+for(const ro of ["Admin","Sales Manager","Sales Worker"])if(!NAV_LIM[ro].some(n=>n[0]==="daily"))NAV_LIM[ro].splice(NAV_LIM[ro].findIndex(n=>n[0]==="calls"),0,["daily","Daily update"]);
+NAVIC.daily="clip";
+const DLW=["Call","Meeting","Visit","Follow-up","Quotation","Other"];
+let DQ={day:"today",w:"",q:"",n:100};
+const dlDay=()=>DQ.day==="today"?ymd(new Date()):DQ.day;
+const dlMove=n=>{const d=new Date((dlDay()||ymd(new Date()))+"T12:00");d.setDate(d.getDate()+n);const x=ymd(d),t=ymd(new Date());DQ.day=x>=t?"today":x};
+const dlRows=()=>{const d=dlDay(),q=DQ.q.trim().toLowerCase(),qd=q.replace(/\D/g,"");return (S.daily||[]).filter(x=>(!d||x.d===d)&&(!DQ.w||x.u===DQ.w)&&(!q||[x.client,x.text,x.name,x.work].join(" ").toLowerCase().includes(q)||(qd.length>=4&&x.phone.replace(/\D/g,"").includes(qd))))};
+VIEWS.daily=me=>{if(!LIM()||guest)return "";const d=dlDay(),td=ymd(new Date()),mgr=me.role!=="Sales Worker",rows=dlRows(),list=rows.slice(0,DQ.n);
+ const staff=S.users.filter(u=>u.id===me.id||me.role==="Admin"||u.role==="Sales Worker"),cnt=u=>(S.daily||[]).filter(x=>x.u===u&&(!d||x.d===d)).length;
+ const cell=(x,k,v,o="")=>`<input class="xc" data-dl="${k}" data-id="${esc(x.id)}" value="${esc(v)}" ${o}>`;
+ return `<p class="mute" style="margin:0 0 12px">New rows are added from the phone app. Click any cell to change it; it saves by itself.</p>
+ <div class="row dlf"><button class="ghost" data-dlx="prev" aria-label="Previous day">‹</button><input id="dlday" type="date" max="${td}" value="${esc(d)}" aria-label="Day"><button class="ghost" data-dlx="next" aria-label="Next day" ${!d||d===td?"disabled":""}>›</button><button class="ghost${d===td?" on":""}" data-dlx="today">Today</button><button class="ghost${d?"":" on"}" data-dlx="all">All dates</button>
+ ${mgr?`<select id="dlw" aria-label="Person"><option value="">Everyone</option>${staff.map(u=>`<option value="${esc(u.id)}" ${DQ.w===u.id?"selected":""}>${esc(u.name)}</option>`).join("")}</select>`:""}<input id="dlq" placeholder="Search client, phone or update" value="${esc(DQ.q)}" aria-label="Search"><button class="pri" data-dlx="xls">⬇ Excel</button></div>
+ ${mgr&&d?`<div class="row" style="gap:8px;margin:0 0 12px;flex-wrap:wrap">${staff.filter(u=>u.role!=="Admin"||cnt(u.id)).map(u=>{const n=cnt(u.id);return `<span class="pill ${n?"s-online":"s-off"}">${esc(u.name)}: ${n?n+" row"+(n===1?"":"s"):"no update"}</span>`}).join("")}</div>`:""}
+ <div class="card xlw"><table class="xl${d?" xd":""}"><thead><tr><th class="xn">No</th>${d?"":"<th>Date</th>"}${mgr?"<th>Name</th>":""}<th>Client</th><th>Phone</th><th>Work</th><th class="xt">Update</th><th>Next date</th><th>Calls</th><th></th></tr></thead><tbody>
+ ${list.map((x,i)=>{const l=x.lead&&S.leads.find(v=>v.id===x.lead),nc=l?S.calls.filter(c=>c.lead===l.id).length:0;return `<tr><td class="xn">${i+1}</td>${d?"":`<td>${cell(x,"d",x.d,`type="date" max="${td}" aria-label="Date"`)}</td>`}${mgr?`<td class="xr">${esc(x.name)}</td>`:""}<td>${cell(x,"client",x.client,'maxlength="120" aria-label="Client"')}</td><td>${cell(x,"phone",x.phone,'inputmode="tel" maxlength="30" aria-label="Phone"')}</td><td><select class="xc" data-dl="work" data-id="${esc(x.id)}" aria-label="Work">${DLW.map(w=>`<option ${w===x.work?"selected":""}>${w}</option>`).join("")}</select></td><td class="xt"><textarea class="xc" rows="1" maxlength="2000" data-dl="text" data-id="${esc(x.id)}" aria-label="Update" title="${esc(x.by&&x.by!==x.name?"Changed by "+x.by+", "+fmtDT(x.updated):"")}">${esc(x.text)}</textarea></td><td>${cell(x,"next_d",x.next,'type="date" aria-label="Next date"')}</td><td class="xa">${l?`<button class="ghost" data-call="${esc(l.id)}" aria-label="Call ${esc(l.name)}" title="Call">📞</button> <button class="ghost" data-dlx="calls" data-lead="${esc(l.id)}" title="Open this client in Calls & recordings">Calls ${nc}</button>`:x.phone?`<a class="ghost cvl" href="tel:${esc(x.phone.replace(/[^\d+]/g,""))}">Call</a>`:'<span class="mute">—</span>'}</td><td class="xa"><button class="ghost delb" data-dlx="del" data-id="${esc(x.id)}" title="Delete row" aria-label="Delete row">🗑</button></td></tr>`}).join("")||`<tr><td colspan="10" class="mute" style="padding:18px">${DQ.q||DQ.w?"Nothing found. Clear the search or pick Everyone.":d===td?"No updates today yet. They appear here when staff add them in the app.":"No updates on this day."}</td></tr>`}</tbody></table></div>
+ ${rows.length>list.length?`<div style="text-align:center;margin-top:12px"><button class="ghost" data-dlx="more">Show more (${rows.length-list.length} left)</button></div>`:""}`};
+const dlGrow=()=>document.querySelectorAll(".xl textarea").forEach(t=>{t.style.height="auto";t.style.height=Math.max(42,t.scrollHeight)+"px"});
+new MutationObserver(()=>{if(document.querySelector(".xl textarea"))dlGrow()}).observe(root,{childList:true});addEventListener("resize",dlGrow);
+document.addEventListener("input",e=>{if(e.target.matches(".xl textarea")){e.target.style.height="auto";e.target.style.height=Math.max(42,e.target.scrollHeight)+"px"}
+ if(e.target.id==="dlq"){DQ.q=e.target.value;DQ.n=100;clearTimeout(cvT);cvT=setTimeout(()=>{const a=document.getElementById("dlq"),p=a&&a.selectionStart;render();const n=document.getElementById("dlq");if(n){n.focus({preventScroll:true});try{n.setSelectionRange(p,p)}catch(x){}}},200)}});
+document.addEventListener("change",async e=>{const t=e.target;if(t.id==="dlday"){DQ.day=!t.value||t.value===ymd(new Date())?"today":t.value;DQ.n=100;return render()}if(t.id==="dlw"){DQ.w=t.value;DQ.n=100;return render()}
+ if(!t.dataset.dl)return;const k=t.dataset.dl,id=t.dataset.id,old=(S.daily||[]).find(x=>x.id===id);if(k==="d"&&!t.value)return;
+ let bad=0;const j=await api("dailySave",{id,[k]:t.value},{noRender:true,keepModal:true,silent:true,err:m=>{bad=1;toast(m);if(old&&t.isConnected){t.value=k==="next_d"?old.next:old[k];dlGrow()}}});
+ if(j){toast("Saved");if(k==="d"||k==="phone")render()}});
+document.addEventListener("click",async e=>{if(e.target.closest('nav a[href="#calls"]'))CF.lead="";const b=e.target.closest("[data-dlx]");if(!b)return;const k=b.dataset.dlx;
+ if(k==="prev"||k==="next"){dlMove(k==="prev"?-1:1);return render()}if(k==="today"||k==="all"){DQ.day=k==="all"?"":"today";DQ.n=100;return render()}if(k==="more"){DQ.n+=200;return render()}
+ if(k==="calls"){CF={day:"",missing:false,worker:"",lead:b.dataset.lead};location.hash="calls";return}
+ if(k==="del"){const x=(S.daily||[]).find(v=>v.id===b.dataset.id);if(!x)return;return modal(`<h2>Delete this row?</h2><p class="mute">${esc(x.client)} · ${dmyS(x.d)}. The admin can restore it from the Recycle bin.</p><div class="mfoot"><button class="ghost" data-a="close">Cancel</button><button class="warn" data-dlx="delok" data-id="${esc(x.id)}">Delete</button></div>`)}
+ if(k==="delok")return api("dailyDel",{id:b.dataset.id});
+ if(k==="xls"){b.disabled=true;try{const d=dlDay(),r=await fetch("/api/daily.xlsx?"+new URLSearchParams({from:d,to:d,u:DQ.w}));if(!r.ok)throw 0;const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=`Daily-update${d?"-"+dmyS(d):""}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast("Excel file downloaded")}catch(x){toast("Could not make the Excel file")}b.disabled=false}});
+document.head.insertAdjacentHTML("beforeend",`<style>
+.dlf{gap:8px;margin:0 0 12px;flex-wrap:wrap}.dlf input,.dlf select{margin:0;width:auto;flex:0 1 170px}.dlf #dlq{flex:1 1 220px}.dlf button.on{border-color:var(--blue)!important;color:var(--blue)!important}
+.xlw{padding:0!important;overflow:auto;max-height:72vh}.xl{border-collapse:separate;border-spacing:0;width:100%;min-width:1040px;font-size:14px}
+.xl th{position:sticky;top:0;z-index:2;background:var(--bg,#1c1d22);text-align:left;padding:10px;font-weight:600;border-bottom:1px solid var(--bd);border-right:1px solid var(--bd);white-space:nowrap}
+.xl td{padding:0!important;border-bottom:1px solid var(--bd);border-right:1px solid var(--bd);vertical-align:top}.xl th:last-child,.xl td:last-child{border-right:0}
+.xl td.xn,.xl th.xn{width:44px;text-align:center;color:var(--mute);padding:11px 6px!important}.xl td.xr{padding:11px 10px!important;white-space:nowrap}.xl .xt{min-width:260px;width:34%}.xl td.xa{padding:5px 8px!important;white-space:nowrap}.xl td.xa button,.xl td.xa a{min-height:34px;padding:4px 10px;font-size:13px}
+.xl .xc{display:block;width:100%;min-height:42px;margin:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:10px;font:inherit;color:var(--ink);resize:none;overflow:hidden}.xl .xc:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)!important}.xl .xc:focus{outline:2px solid var(--blue);outline-offset:-2px}
+.xl .xc{font-size:13.5px!important}.xl .xc[type=date]{width:124px;padding:10px 6px}.xl .xc[data-dl=client]{width:100%;min-width:136px}.xl .xc[data-dl=phone]{width:132px;padding:10px 8px}.xl select.xc{width:98px;padding:10px 4px 10px 8px}.xl.xd{min-width:930px}.xl .xt{min-width:170px!important;width:auto!important}.xl td.xa{white-space:nowrap!important}.xl th{padding:10px 8px!important}.xl td.xa{padding:5px 6px!important}.xl td.xa button,.xl td.xa a{padding:4px 8px!important}.xl td.xa .delb{width:34px;min-width:34px}.xl td.xr{white-space:normal!important}
+@media(max-width:900px){.xl{display:table!important}.xl thead{display:table-header-group!important}.xl tbody{display:table-row-group!important}.xl tr{display:table-row!important;padding:0!important}.xl th,.xl td{display:table-cell!important;width:auto}.xl td::before{content:none!important}.xl .xt{width:280px}}
+.xl select.xc option{background:var(--card,#25262b);color:var(--ink)}
+</style>`);
 }
 </script>
 </body>
