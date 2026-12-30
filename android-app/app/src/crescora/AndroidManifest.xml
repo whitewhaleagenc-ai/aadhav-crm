@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Crescora app: no Accessibility service and no recording inside the app, because payment apps
+     (UPI) block payments on phones where an app from outside the Play Store has Accessibility on.
+     Recordings are attached from the phone's own call recorder. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
+    <application>
+        <service android:name="com.whitewhale.aadhavcrm.RecService" tools:node="remove" />
+        <service android:name="com.whitewhale.aadhavcrm.CallAccess" tools:node="remove" />
+    </application>
+</manifest>

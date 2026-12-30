@@ -215,13 +215,23 @@ public class MainActivity extends Activity {
         return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
     }
 
+    /** Permissions this build asks for (the Crescora app has no recording ones). */
+    private boolean declared(String p) {
+        try {
+            String[] a = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return a != null && java.util.Arrays.asList(a).contains(p);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     /** Everything the app needs, asked together right after login. */
     private void askPerms() {
         String[] wanted = {Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
                 Manifest.permission.RECORD_AUDIO, audioPermission()};
         List<String> missing = new ArrayList<>();
-        for (String p : wanted) if (!has(p)) missing.add(p);
-        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) missing.add(Manifest.permission.POST_NOTIFICATIONS);
+        for (String p : wanted) if (declared(p) && !has(p)) missing.add(p);
+        if (Build.VERSION.SDK_INT >= 33 && declared(Manifest.permission.POST_NOTIFICATIONS) && !has(Manifest.permission.POST_NOTIFICATIONS)) missing.add(Manifest.permission.POST_NOTIFICATIONS);
         if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), REQ_PERMS);
     }
 

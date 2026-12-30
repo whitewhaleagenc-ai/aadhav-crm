@@ -55,8 +55,8 @@ jobs:
       - name: Publish a download (Releases)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-1.25.${{ github.run_number }}
-          name: Crescora CRM app 1.25 (build ${{ github.run_number }})
+          tag_name: app-1.26.${{ github.run_number }}
+          name: Crescora CRM app 1.26 (build ${{ github.run_number }})
           body: Install CrescoraCRM.apk on the Crescora team phones.
           files: |
             CrescoraCRM.apk

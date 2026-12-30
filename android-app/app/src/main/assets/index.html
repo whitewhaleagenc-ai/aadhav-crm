@@ -458,10 +458,11 @@ function resultSheet() {
 /* ---------- in-app call recording ---------- */
 function recState() { if (!NATIVE) return null; try { return JSON.parse(Android.recStatus() || "{}"); } catch (e) { return null; } }
 function recReady() { const r = recState(); return !!(r && r.acc && r.mic); }
-function recHint() { if (!NATIVE || recPick) return ""; const r = recState(); if (!r || (r.acc && r.mic)) return "";
+function recHint() { if (!NATIVE || recPick || NOREC) return ""; const r = recState(); if (!r || (r.acc && r.mic)) return "";
   return `<p class="mute small" style="margin:6px 0 0">Tip: turn on <b>Call recording</b> in the Me tab and the app records your calls itself.</p>`; }
 function recCard() {
   if (!NATIVE) return "";
+  if (NOREC) return `<div class="card"><h2>Call recording</h2><p class="mute small" style="margin:4px 0 0">Turn on call recording in your phone's own <b>Phone</b> app. After a call, the app looks for the new recording by itself. If it isn't found, tap <b>Find</b> or <b>Choose</b>.</p>${permMissing(recState() || {}).length ? `<button class="ghost wide" style="margin-top:12px" data-a="recperm">Allow permissions</button>` : ""}</div>`;
   const r = recState(); if (!r || r.acc === undefined) return `<div class="card"><h2>Call recording</h2><p class="mute small" style="margin:4px 0 0">Update the app to record calls inside it.</p></div>`;
   const ok = r.acc && r.mic, step = (done, txt, btn) => `<div class="between" style="gap:10px;margin-top:10px"><span>${done ? "✅" : "⬜"} ${txt}</span>${done ? "" : btn}</div>`;
   return `<div class="card"><div class="between"><h2>Call recording</h2>${chip(ok ? "Converted" : "Call back").replace(/>[^<]+</, ">" + (ok ? "On" : "Off") + "<")}</div>
@@ -474,11 +475,13 @@ function recCard() {
 /* ---------- permissions: all asked together at login, then a checklist of what is still off ---------- */
 const appName = () => APP.cres ? "Crescora CRM" : "Aadhav CRM";
 const PERMS = [["call", "Phone calls", "Dial the lead when you press Call"], ["phone", "Phone status", "Know when a call starts and ends"], ["log", "Call log", "Fill in the talk time"], ["mic", "Microphone", "Record your calls"], ["files", "Music and audio", "Find call recordings on the phone"], ["notif", "Notifications", "Show when a call is being recorded"]];
+const NOREC = APP.rec === false;   // Crescora app: no Accessibility, no recording inside the app (payment apps block it)
+if (NOREC) for (let i = PERMS.length; i--;) if (["phone", "mic", "notif"].includes(PERMS[i][0])) PERMS.splice(i, 1);
 let permBlocked = false;
 const permMissing = r => PERMS.filter(p => r[p[0]] === false);
 function permSheet(auto) {   // auto = the app was opened while already logged in
   const r = recState(); if (!r || r.call === undefined) return;
-  const miss = permMissing(r); if (!miss.length && r.acc) return;
+  const miss = permMissing(r); if (!miss.length && (NOREC || r.acc)) return;
   if (auto && store.get("permLater", false)) return;
   if (sheet || deepLead) return;
   permBlocked = false; sheet = { type: "perms" };
@@ -487,12 +490,12 @@ function permSheet(auto) {   // auto = the app was opened while already logged i
 function permsView() {
   const r = recState() || {}, miss = permMissing(r), btn = (a, t, c) => `<button class="${c}" style="flex:none;min-height:40px;padding:4px 14px;font-size:13.5px" data-a="${a}">${t}</button>`;
   const row = (on, t, d, b) => `<div class="note between"><span><b>${t}</b><small style="margin:2px 0 0">${d}</small></span>${on ? '<span class="green" style="font-weight:700;flex:none">✓ On</span>' : b}</div>`;
-  const all = !miss.length && r.acc;
-  return `<div class="sheet"><div><div class="handle"></div><h2>${all ? "Everything is on" : "Allow permissions"}</h2><p class="mute small" style="margin:4px 0 8px">${all ? "The app is ready to call and record." : "The app needs these to call leads and record the calls."}</p>
+  const all = !miss.length && (NOREC || r.acc);
+  return `<div class="sheet"><div><div class="handle"></div><h2>${all ? "Everything is on" : "Allow permissions"}</h2><p class="mute small" style="margin:4px 0 8px">${all ? NOREC ? "The app is ready to call." : "The app is ready to call and record." : NOREC ? "The app needs these to call leads and find the phone's call recordings." : "The app needs these to call leads and record the calls."}</p>
    ${PERMS.map(([k, t, d]) => row(r[k] !== false, t, d, btn(permBlocked ? "permset" : "permask", permBlocked ? "Settings" : "Allow", "ghost"))).join("")}
-   ${row(r.acc, "Call recording", `Android asks you to turn this on by hand`, btn("recacc", "Turn on", "pri"))}
+   ${NOREC ? "" : row(r.acc, "Call recording", `Android asks you to turn this on by hand`, btn("recacc", "Turn on", "pri"))}
    ${permBlocked && miss.length ? `<p class="mute small" style="margin:10px 0 0">Android no longer asks for some of these. Tap <b>Settings</b> → <b>Permissions</b> and allow them.</p>` : ""}
-   ${r.acc ? "" : `<div class="mute small" style="margin:10px 0 0"><b>For call recording:</b> tap Turn on → <b>Installed apps</b> (or Downloaded apps) → <b>${appName()} call recording</b> → switch it on.<br>If it is grey or says "Restricted setting": <button class="ghost" style="min-height:34px;padding:2px 10px;font-size:13px;margin-top:6px" data-a="permset">Open app settings</button> → ⋮ at the top → <b>Allow restricted settings</b>, then try again.</div>`}
+   ${NOREC || r.acc ? "" : `<div class="mute small" style="margin:10px 0 0"><b>For call recording:</b> tap Turn on → <b>Installed apps</b> (or Downloaded apps) → <b>${appName()} call recording</b> → switch it on.<br>If it is grey or says "Restricted setting": <button class="ghost" style="min-height:34px;padding:2px 10px;font-size:13px;margin-top:6px" data-a="permset">Open app settings</button> → ⋮ at the top → <b>Allow restricted settings</b>, then try again.</div>`}
    <div class="row" style="margin-top:16px">${miss.length && !permBlocked ? '<button class="pri" style="flex:2" data-a="permask">Allow all</button>' : ""}<button class="${all || !miss.length || permBlocked ? "pri" : "ghost"}" data-a="permdone">${all ? "Done" : "Later"}</button></div></div></div>`;
 }
 window.onRecStatus = blocked => { if (blocked !== undefined) permBlocked = !!blocked; if (sheet && sheet.type === "perms" || tab === "me" && !sheet && !openLead) render(); };
@@ -592,7 +595,7 @@ function findRec(quiet) {
   let r = ""; try { r = Android.findRecording(pend.t0, digits(pend.phone)); } catch (e) {}
   recSilent = false;
   if (r) { const x = JSON.parse(r); if (x.silent) recSilent = true; else recPick = Object.assign(x, { auto: true }); }
-  if (recSilent) { if (!quiet) toast("This phone blocked the sound of the call"); } else if (!r) if (!quiet) toast("No new recording found. Turn on call recording, or choose the file.");
+  if (recSilent) { if (!quiet) toast("This phone blocked the sound of the call"); } else if (!r) if (!quiet) toast(NOREC ? "No new recording found. Turn on recording in the phone's own Phone app, or choose the file." : "No new recording found. Turn on call recording, or choose the file.");
   const b = $("recbox"); if (b) b.innerHTML = recBox();
 }
 async function saveCall() {

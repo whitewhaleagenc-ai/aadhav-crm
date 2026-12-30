@@ -1,1 +1,1 @@
-window.APPBRAND = { cres: true, name: "Crescora" };
+window.APPBRAND = { cres: true, name: "Crescora", rec: false };
